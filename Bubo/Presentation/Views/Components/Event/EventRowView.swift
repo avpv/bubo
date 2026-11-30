@@ -506,16 +506,34 @@ struct EventRowView: View {
             // SwiftUI `Button` doesn't receive cursor-placement clicks,
             // so we render the row content directly and let AppKit's
             // text engine own the clicks for the duration of the edit.
-            if isEditingTitle {
-                rowContent(now: now)
-            } else {
-                Button {
-                    Haptics.tap()
-                    actions.tap?(event)
-                } label: {
+            Group {
+                if isEditingTitle {
                     rowContent(now: now)
+                } else {
+                    Button {
+                        Haptics.tap()
+                        actions.tap?(event)
+                    } label: {
+                        rowContent(now: now)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
+            }
+            // Hover actions float OVER the row's trailing edge on their
+            // own material capsule instead of joining the HStack. As a
+            // sibling they took ~90 pt from the title the moment the
+            // pointer arrived, so a two-line title re-wrapped under the
+            // cursor and the row changed height while being aimed at.
+            .overlay(alignment: .trailing) {
+                if isHovered && !isEditingTitle {
+                    hoverActions
+                        .padding(.horizontal, DS.Spacing.sm)
+                        .padding(.vertical, DS.Spacing.xs)
+                        // Regular (not the skin's ultra-thin platter)
+                        // material: the capsule sits on top of the
+                        // title's tail and must hide it, not blur it.
+                        .background(.regularMaterial, in: Capsule())
+                }
             }
 
             // Join meeting — always visible when meeting link exists
@@ -523,10 +541,6 @@ struct EventRowView: View {
                 joinButton(meetingURL)
             }
 
-            // Other actions on hover — slide in from right
-            if isHovered && !isEditingTitle {
-                hoverActions
-            }
         }
     }
 
