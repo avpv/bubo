@@ -51,6 +51,20 @@ extension DS {
         return f
     }()
 
+    /// Whole-hour label for hour pickers («09:00» / «9:00 AM») in the
+    /// user's 12/24-hour format — the same voice as every other time
+    /// in the app, instead of a hand-built «9:00».
+    static func hourLabel(_ hour: Int) -> String {
+        var components = DateComponents()
+        components.hour = hour
+        components.minute = 0
+        guard (0..<24).contains(hour),
+              let date = Calendar.current.date(from: components) else {
+            return "\(hour):00"
+        }
+        return timeFormatter.string(from: date)
+    }
+
     /// HH:MM-only companion to `timeFormatter`, template-derived so
     /// 12/24-hour locales both render their native form. Cached: the
     /// old per-render `DateFormatter()` in the scheduled-when chip

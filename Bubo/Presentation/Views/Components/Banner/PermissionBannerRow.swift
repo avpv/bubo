@@ -21,16 +21,16 @@ struct PermissionBannerSpec: Identifiable, Equatable {
     static let calendar = PermissionBannerSpec(
         id: "calendar",
         icon: "calendar.badge.exclamationmark",
-        title: "Calendar access not granted",
-        accessibilityLabel: "Calendar access not granted. Open settings to grant access.",
+        title: "Allow calendar access",
+        accessibilityLabel: "Calendar access is off. Open Settings to allow it.",
         pane: .calendars
     )
 
     static let reminders = PermissionBannerSpec(
         id: "reminders",
         icon: "checklist",
-        title: "Reminders access not granted",
-        accessibilityLabel: "Reminders access not granted. Open settings to grant access.",
+        title: "Allow Reminders access",
+        accessibilityLabel: "Reminders access is off. Open Settings to allow it.",
         pane: .appleReminders
     )
 }
@@ -79,7 +79,7 @@ struct PermissionBannerRow: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help("Open Settings → \(spec.pane.rawValue)")
+        .help("Open Settings → \(spec.pane.title)")
         // Level 1: unified outer content margin so the pill hangs on the
         // same vertical axis as the rest of the popover chrome.
         .padding(.horizontal, DS.Spacing.contentMargin)

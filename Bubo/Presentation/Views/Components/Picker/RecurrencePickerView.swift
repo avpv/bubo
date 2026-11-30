@@ -32,8 +32,8 @@ struct RecurrencePickerView: View {
 
     private enum EndChoice: String, CaseIterable {
         case never = "Never"
-        case afterCount = "After"
-        case onDate = "On date"
+        case afterCount = "After a number of times"
+        case onDate = "On a date"
     }
 
     private enum MonthlyModeChoice: String, CaseIterable {
@@ -61,10 +61,9 @@ struct RecurrencePickerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.xs) {
-            Text("Repeat")
-                .font(DS.Typography.headline(skin: skin))
-                .foregroundStyle(skin.resolvedTextPrimary)
-                .accessibilityAddTraits(.isHeader)
+            // Same rubric voice as every other form section (Color,
+            // Details, Reminders) — this one alone wore a headline.
+            SectionLabel(text: "Repeat")
 
             modePicker
 
@@ -88,13 +87,16 @@ struct RecurrencePickerView: View {
     // MARK: - Mode Picker
 
     private var modePicker: some View {
-        Picker("Mode", selection: $mode) {
+        // The «Repeat» rubric above is the label; a visible «Mode»
+        // caption beside the menu named an implementation detail.
+        Picker("Repeat", selection: $mode) {
             Text("Never").tag(RepeatMode.none)
             Divider()
             ForEach(RecurrenceFrequency.userVisible, id: \.self) { freq in
                 Text("Every \(freq.label)").tag(RepeatMode.standard(freq))
             }
         }
+        .labelsHidden()
         .pickerStyle(.menu)
         .controlSize(.large)
         .frame(height: DS.Size.controlHeight)
@@ -135,7 +137,7 @@ struct RecurrencePickerView: View {
             case .never:
                 EmptyView()
             case .afterCount:
-                Stepper("After \(endCount) occurrences", value: $endCount, in: 2...100)
+                Stepper("After \(endCount) times", value: $endCount, in: 2...100)
             case .onDate:
                 DatePicker("Until", selection: $endDate, in: eventStartDate..., displayedComponents: .date)
             }
@@ -172,7 +174,8 @@ struct RecurrencePickerView: View {
     // MARK: - Monthly Mode Picker
 
     private var monthlyModePicker: some View {
-        Picker("On", selection: $monthlyMode) {
+        // Label hidden: every option already starts with «On …».
+        Picker("Monthly pattern", selection: $monthlyMode) {
             Text("On day \(startDayOfMonth)").tag(MonthlyModeChoice.dayOfMonth)
             if let wd = startWeekday {
                 Text("On the \(DS.formatOrdinal(startWeekdayOrdinal)) \(wd.shortName)")
@@ -181,6 +184,7 @@ struct RecurrencePickerView: View {
                     .tag(MonthlyModeChoice.lastWeekday)
             }
         }
+        .labelsHidden()
         .pickerStyle(.menu)
         .controlSize(.large)
         .frame(height: DS.Size.controlHeight)
@@ -262,39 +266,24 @@ struct RecurrencePickerView: View {
     }
 }
 
-// MARK: - Weekday Chip (with hover)
+// MARK: - Weekday Chip
 
+/// Picker cell on the shared `ChipButton` primitive — the same on/off
+/// treatment as the duration, priority, and working-day cells. The
+/// previous hand-rolled capsule used a solid accent fill no other
+/// picker cell had.
 private struct WeekdayChip: View {
     let day: Weekday
     let isSelected: Bool
     let action: () -> Void
 
-    @State private var isHovered = false
-    @Environment(\.activeSkin) private var skin
-
     var body: some View {
-        Button {
+        ChipButton(
+            variant: isSelected ? .selected : .unselected,
+            title: day.shortName
+        ) {
             Haptics.tap()
             action()
-        } label: {
-            Text(day.shortName)
-                .font(.footnote)
-                .fontWeight(.regular)
-                .padding(.horizontal, DS.Spacing.sm)
-                .padding(.vertical, DS.Spacing.xs)
-                .background(
-                    isSelected
-                        ? skin.accentColor
-                        : (isHovered ? skin.accentColor.opacity(DS.Opacity.lightFill) : DS.Colors.badgeFill(skin.resolvedTextSecondary))
-                )
-                .foregroundStyle(isSelected ? DS.contrastingForeground(for: skin.accentColor) : skin.resolvedTextPrimary)
-                .clipShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .scaleEffect(isHovered && !isSelected ? 1.05 : 1.0)
-        .animation(skin.resolvedMicroAnimation, value: isHovered)
-        .onHover { hovering in
-            isHovered = hovering
         }
         .accessibilityLabel(day.fullName)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

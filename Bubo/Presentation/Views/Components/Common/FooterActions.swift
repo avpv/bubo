@@ -5,7 +5,7 @@ import AppKit
 /// «New Event» split-menu (⌘N opens the detailed New Event form;
 /// «New Task…» and the one-line task Quick Add (⇧⌘N) live as menu
 /// escapes), a borderless «Tasks» link (⌘T) and an ellipsis «More»
-/// menu (refresh, settings, quit).
+/// menu (settings, quit), plus a Sync button (⌘R).
 ///
 /// ⌘N and ⇧⌘N are registered here only while this view is mounted —
 /// i.e. on the `.list` route. Every other route re-registers them via
@@ -120,17 +120,27 @@ struct FooterActions: View {
             .font(DS.Typography.row(skin: skin, weight: .regular))
             .foregroundStyle(skin.resolvedTextSecondary)
             .keyboardShortcut("t", modifiers: .command)
-            .help("Open backlog (\u{2318}T)")
+            .help("Tasks (\u{2318}T)")
+
+            // Sync — a button of its own, not a menu item: when the
+            // timeline looks out of date this is the one thing the user
+            // reaches for, and it must not be a hunt. Pulls the latest
+            // from the calendar accounts themselves.
+            Button {
+                Haptics.tap()
+                reminderService.syncFromServers()
+                toastState.showInfo("Syncing calendars\u{2026}", icon: "arrow.triangle.2.circlepath")
+            } label: {
+                Image(systemName: "arrow.triangle.2.circlepath")
+            }
+            .buttonStyle(.borderless)
+            .font(DS.Typography.row(skin: skin, weight: .regular))
+            .foregroundStyle(skin.resolvedTextSecondary)
+            .keyboardShortcut("r", modifiers: .command)
+            .help("Sync calendars (\u{2318}R)")
+            .accessibilityLabel("Sync calendars")
 
             Menu {
-                Button {
-                    Haptics.tap()
-                    reminderService.syncNow()
-                    toastState.showInfo("Refreshing\u{2026}", icon: "arrow.clockwise")
-                } label: {
-                    Label("Refresh Calendars", systemImage: "arrow.clockwise")
-                }
-                .keyboardShortcut("r", modifiers: .command)
 
                 // S2 — "Don't show the chaos". One quick action that
                 // emits the next 3 free slots in copy-ready plain text

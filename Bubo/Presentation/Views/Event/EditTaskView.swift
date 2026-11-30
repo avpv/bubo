@@ -22,9 +22,19 @@ struct EditTaskView: View {
     var backlogService: BacklogService
     var onDismiss: () -> Void
     var onSave: () -> Void
+    /// Delete this task (host removes it and offers undo). nil hides
+    /// the footer's delete control.
+    var onDelete: (() -> Void)? = nil
 
     @Environment(\.activeSkin) private var skin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// What the form would save, captured once on appear — the
+    /// baseline for «are there unsaved edits?». Comparing against the
+    /// form's own first output (not `task`) keeps normalisation
+    /// (trimmed strings, lower-cased tags) from reading as an edit.
+    @State private var baseline: BacklogTask? = nil
+    @State private var confirmingDiscard = false
 
     @State private var title: String
     @State private var durationMinutes: Int
@@ -86,12 +96,14 @@ struct EditTaskView: View {
         task: BacklogTask,
         backlogService: BacklogService,
         onDismiss: @escaping () -> Void,
-        onSave: @escaping () -> Void
+        onSave: @escaping () -> Void,
+        onDelete: (() -> Void)? = nil
     ) {
         self.task = task
         self.backlogService = backlogService
         self.onDismiss = onDismiss
         self.onSave = onSave
+        self.onDelete = onDelete
         _title = State(initialValue: task.title)
         _durationMinutes = State(initialValue: task.durationMinutes)
         _priority = State(initialValue: task.priority)
@@ -137,7 +149,7 @@ struct EditTaskView: View {
                 title: "Edit Task",
                 showBack: true,
                 backBindsEscape: false,
-                onBack: onDismiss
+                onBack: dismissGuarded
             )
 
             ScrollView {
@@ -221,12 +233,12 @@ struct EditTaskView: View {
                                 // Checkbox, not switch — single form
                                 // booleans follow the macOS convention
                                 // (HIG toggles).
-                                Toggle("Has deadline", isOn: $hasDeadline)
+                                Toggle("Deadline", isOn: $hasDeadline)
                                     .controlSize(.small)
                                 Spacer()
                                 if hasDeadline {
                                     DatePicker(
-                                        "",
+                                        "Deadline",
                                         selection: $deadline,
                                         displayedComponents: .date
                                     )
@@ -297,23 +309,7 @@ struct EditTaskView: View {
 
                     // More options — collapsed by default for a clean read.
                     sectionBlock {
-                        Button {
-                            withAnimation(skin.resolvedMicroAnimation) {
-                                showMoreOptions.toggle()
-                            }
-                        } label: {
-                            HStack(spacing: DS.Spacing.xs) {
-                                Text("More options")
-                                    .font(.footnote.weight(.regular))
-                                    .foregroundStyle(skinAccent)
-                                Image(systemName: showMoreOptions ? "chevron.up" : "chevron.down")
-                                    .font(.footnote)
-                                    .foregroundStyle(skinAccent)
-                                Spacer()
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .padding(DS.Spacing.md)
+                        MoreOptionsDisclosure(isExpanded: $showMoreOptions, tint: skinAccent)
                     }
 
                     if showMoreOptions {
@@ -355,6 +351,7 @@ struct EditTaskView: View {
                                                 .foregroundStyle(skin.accentColor)
                                         }
                                         .buttonStyle(.plain)
+                                        .help("Open link in browser")
                                         .accessibilityLabel("Open link")
                                     }
                                 }
@@ -372,7 +369,7 @@ struct EditTaskView: View {
                                     )
                                     .overlay(alignment: .topLeading) {
                                         if notes.isEmpty {
-                                            Text("Add notes, agenda, links\u{2026}")
+                                            Text("Add notes")
                                                 .font(DS.Typography.body(skin: skin))
                                                 .foregroundStyle(skin.resolvedTextSecondary)
                                                 .padding(.horizontal, DS.Spacing.sm)
@@ -421,13 +418,13 @@ struct EditTaskView: View {
                                             Text("Repeats")
                                                 .font(DS.Typography.body(skin: skin))
                                                 .foregroundStyle(skin.resolvedTextPrimary)
-                                            Text("Reset to pending instead of done on completion")
+                                            Text("Comes back to the list each time you complete it")
                                                 .font(.footnote)
                                                 .foregroundStyle(skin.resolvedTextTertiary)
                                         }
                                     }
                                 }
-                                .toggleStyle(.switch)
+                                .toggleStyle(.checkbox)
                                 .controlSize(.small)
 
                                 if isRecurring {
@@ -465,8 +462,26 @@ struct EditTaskView: View {
             SkinSeparator()
 
             HStack {
+                // Delete lives on the leading edge, away from Save — the
+                // editor was the one place a task couldn't be deleted
+                // from. Quiet glyph, undoable from the host's toast.
+                if let onDelete {
+                    Button {
+                        Haptics.impact()
+                        onDelete()
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: DS.Size.iconMedium, weight: .regular))
+                            .foregroundStyle(skin.resolvedDestructiveColor)
+                            .frame(width: DS.Size.iconButton, height: DS.Size.iconButton)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Delete this task (you can undo)")
+                    .accessibilityLabel("Delete task")
+                }
                 Spacer()
-                Button(action: onDismiss) {
+                Button(action: dismissGuarded) {
                     Text("Cancel")
                 }
                 .keyboardShortcut(.cancelAction)
@@ -478,6 +493,7 @@ struct EditTaskView: View {
                 .buttonStyle(.action(role: .primary))
                 .keyboardShortcut(.defaultAction)
                 .disabled(!isTitleValid)
+                .help(isTitleValid ? "Save changes (\u{21A9})" : "Enter a title first")
             }
             .padding(.horizontal, DS.Spacing.lg)
             .frame(height: DS.Size.actionFooterHeight)
@@ -485,10 +501,31 @@ struct EditTaskView: View {
         }
         .frame(width: DS.Popover.width, height: DS.Popover.height)
         .onAppear {
+            if baseline == nil { baseline = editedTask }
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(100))
                 isTitleFocused = true
             }
+        }
+        // One stray Esc used to throw away subtasks, tags and notes
+        // without a word. Asked only when something actually changed.
+        .confirmationDialog(
+            "Discard your changes?",
+            isPresented: $confirmingDiscard,
+            titleVisibility: .visible
+        ) {
+            Button("Discard Changes", role: .destructive) { onDismiss() }
+            Button("Keep Editing", role: .cancel) {}
+        }
+    }
+
+    /// Cancel / Back / Esc: leave at once when nothing changed, ask
+    /// first when there are unsaved edits.
+    private func dismissGuarded() {
+        if let baseline, editedTask != baseline {
+            confirmingDiscard = true
+        } else {
+            onDismiss()
         }
     }
 
@@ -598,6 +635,7 @@ struct EditTaskView: View {
                     .foregroundStyle(skin.resolvedTextTertiary)
             }
             .buttonStyle(.plain)
+            .help("Remove subtask")
             .accessibilityLabel("Remove subtask \"\(sub.title)\"")
         }
         // Flat rows (PRINCIPLES §11 — rows never get frames): the old
@@ -664,6 +702,7 @@ struct EditTaskView: View {
                     .foregroundStyle(skin.resolvedTextTertiary)
             }
             .buttonStyle(.plain)
+            .help("Remove tag")
             .accessibilityLabel("Remove tag #\(tag)")
         }
         .padding(.horizontal, DS.Spacing.sm)
@@ -719,7 +758,7 @@ struct EditTaskView: View {
                         Image(systemName: "magnifyingglass")
                             .font(.footnote)
                             .foregroundStyle(skin.resolvedTextTertiary)
-                        TextField("Filter", text: $dependencyQuery)
+                        TextField("Filter tasks", text: $dependencyQuery)
                             .textFieldStyle(.plain)
                             .font(.footnote)
                             .frame(maxWidth: 140)
@@ -757,7 +796,7 @@ struct EditTaskView: View {
     }
 
     private func dependencyPill(depId: String) -> some View {
-        let depTitle = backlogService.tasks.first(where: { $0.id == depId })?.title ?? "Unknown"
+        let depTitle = backlogService.tasks.first(where: { $0.id == depId })?.title ?? "Deleted task"
         return HStack(spacing: DS.Spacing.xxs) {
             Text(depTitle)
                 .font(.footnote)
@@ -771,6 +810,7 @@ struct EditTaskView: View {
                     .foregroundStyle(skin.resolvedTextTertiary)
             }
             .buttonStyle(.plain)
+            .help("Remove dependency")
             .accessibilityLabel("Remove dependency on \u{201C}\(depTitle)\u{201D}")
         }
         .padding(.horizontal, DS.Spacing.sm)
@@ -784,11 +824,28 @@ struct EditTaskView: View {
 
     private func commitIfValid() {
         guard isTitleValid else { return }
+        backlogService.updateTask(editedTask)
+        Haptics.impact()
+        onSave()
+    }
+
+    /// The task as the form currently describes it.
+    private var editedTask: BacklogTask {
         var updated = task
         updated.title = title.trimmingCharacters(in: .whitespaces)
         updated.durationMinutes = durationMinutes
         updated.priority = priority
-        updated.deadline = hasDeadline ? deadline : nil
+        // A deadline switched on here is date-only, so it means «by the
+        // end of that day» (same rule as NewTaskView and the deadline
+        // popover's default). A deadline the task already carried keeps
+        // its own time of day.
+        if hasDeadline {
+            updated.deadline = task.deadline == nil
+                ? (Calendar.current.date(bySettingHour: 23, minute: 59, second: 0, of: deadline) ?? deadline)
+                : deadline
+        } else {
+            updated.deadline = nil
+        }
         let trimmedContext = context.trimmingCharacters(in: .whitespaces)
         updated.context = trimmedContext.isEmpty ? nil : trimmedContext
         updated.colorTag = colorTag
@@ -817,9 +874,42 @@ struct EditTaskView: View {
         // case) lands in the canonical lowercase form.
         updated.tags = tags.compactMap(BacklogTask.normalizeTag)
         updated.dependsOn = dependsOn
+        return updated
+    }
+}
 
-        backlogService.updateTask(updated)
-        Haptics.impact()
-        onSave()
+// MARK: - More options disclosure
+
+/// The «More options» row shared by New Event, New Task and Edit Task —
+/// one label, one chevron, one animation, one hit target. It used to be
+/// three pasted copies; the whole row is now clickable (the copies only
+/// reacted on the text and glyph) and announces its state.
+struct MoreOptionsDisclosure: View {
+    @Binding var isExpanded: Bool
+    let tint: Color
+
+    @Environment(\.activeSkin) private var skin
+
+    var body: some View {
+        Button {
+            withAnimation(skin.resolvedMicroAnimation) {
+                isExpanded.toggle()
+            }
+        } label: {
+            HStack(spacing: DS.Spacing.xs) {
+                Text(isExpanded ? "Fewer options" : "More options")
+                    .font(.footnote.weight(.regular))
+                    .foregroundStyle(tint)
+                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                    .font(.footnote)
+                    .foregroundStyle(tint)
+                Spacer()
+            }
+            .padding(DS.Spacing.md)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("More options")
+        .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
     }
 }

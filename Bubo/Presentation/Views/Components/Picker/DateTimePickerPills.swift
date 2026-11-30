@@ -23,18 +23,17 @@ struct DateTimePickerPills: View {
                         .foregroundStyle(pillAccent)
                     Text(formattedDate)
                         .foregroundStyle(skin.resolvedTextPrimary)
+                        // PRINCIPLES §10: a small fact never truncates.
+                        // The pill used to pin the text to a fixed width
+                        // and fade the overflow, so «Tomorrow» read
+                        // «Tomorr» and every other date lost its tail.
+                        // The label is now short by construction
+                        // («Nov 30») and the pill hugs it; the fixed
+                        // width survives only as a floor so «Today»
+                        // doesn't make the pill collapse.
+                        .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
-                        .frame(width: DS.Size.datePillWidth, alignment: .leading)
-                        .mask(
-                            LinearGradient(
-                                gradient: Gradient(stops: [
-                                    .init(color: .black, location: 0.85),
-                                    .init(color: .clear, location: 1.0)
-                                ]),
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
+                        .frame(minWidth: DS.Size.datePillWidth, alignment: .leading)
                 }
                 .padding(.horizontal, DS.Spacing.pillHorizontal)
                 .frame(height: DS.Size.controlHeight)
@@ -57,9 +56,8 @@ struct DateTimePickerPills: View {
             }
             .buttonStyle(.plain)
             .onHover { isDateHovered = $0 }
-            // The pill fades long dates under a gradient — the tooltip
-            // recovers the full value (HIG: show the full version of
-            // clipped or truncated text on hover).
+            // The pill shows a short form («Today», «Nov 30») — the
+            // tooltip carries the full value, weekday and year included.
             .help(date.formatted(date: .complete, time: .omitted))
             .popover(isPresented: $showDatePopover, arrowEdge: .bottom) {
                 DateSuggestionsPopover(date: $date, isPresented: $showDatePopover, range: range)
@@ -100,13 +98,12 @@ struct DateTimePickerPills: View {
             }
             .buttonStyle(.plain)
             .onHover { isTimeHovered = $0 }
+            .help("Change time")
             .accessibilityLabel("Time: \(formattedTime)")
             .accessibilityHint("Opens time picker")
             .popover(isPresented: $showTimePopover, arrowEdge: .bottom) {
                 VStack(spacing: DS.Spacing.sm) {
-                    Text("Select Time")
-                        .font(.footnote)
-                        .foregroundStyle(skin.resolvedTextSecondary)
+                    SectionLabel(text: "Time")
 
                     if let range = range {
                         DatePicker("", selection: $date, in: range, displayedComponents: .hourAndMinute)
@@ -200,8 +197,13 @@ struct DateTimePickerPills: View {
             return "Today"
         } else if cal.isDateInTomorrow(date) {
             return "Tomorrow"
+        } else if cal.isDate(date, equalTo: Date(), toGranularity: .year) {
+            // Same year: «Nov 30» — the year is noise, and the short
+            // form is what lets the pill show the whole date.
+            formatter.setLocalizedDateFormatFromTemplate("MMMd")
+            return formatter.string(from: date)
         } else {
-            formatter.dateStyle = .medium
+            formatter.dateStyle = .short
             return formatter.string(from: date)
         }
     }

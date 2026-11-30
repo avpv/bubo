@@ -10,7 +10,7 @@ struct EmojiPickerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let categories: [(icon: String, title: String, emojis: [String])] = [
-        ("clock", "Recent", ["👍", "❤️", "😂", "🔥", "✅", "👀", "🎉", "💯"]),
+        ("star", "Popular", ["👍", "❤️", "😂", "🔥", "✅", "👀", "🎉", "💯"]),
         ("face.smiling", "Smileys", [
             "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂",
             "🙂", "😊", "😇", "🥰", "😍", "🤩", "😘", "😗",
@@ -57,11 +57,29 @@ struct EmojiPickerView: View {
     ]
 
     private var filteredEmojis: [String] {
-        guard !searchText.isEmpty else {
+        let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !query.isEmpty else {
             return Self.categories[selectedCategory].emojis
         }
-        // Simple search: show all emojis from all categories
-        return Self.categories.flatMap(\.emojis)
+        // Search by Unicode name («fire», «heart», «check») or by
+        // category title. The field used to ignore what was typed and
+        // dump every emoji; duplicates across categories are dropped so
+        // the grid's ids stay unique.
+        var seen = Set<String>()
+        var result: [String] = []
+        for category in Self.categories {
+            let categoryMatches = category.title.lowercased().contains(query)
+            for emoji in category.emojis where !seen.contains(emoji) {
+                let nameMatches = emoji.unicodeScalars.contains { scalar in
+                    (scalar.properties.name ?? "").lowercased().contains(query)
+                }
+                if categoryMatches || nameMatches {
+                    seen.insert(emoji)
+                    result.append(emoji)
+                }
+            }
+        }
+        return result
     }
 
     var body: some View {
@@ -138,6 +156,12 @@ struct EmojiPickerView: View {
             }
 
             // Emoji grid
+            if filteredEmojis.isEmpty {
+                Text("No emoji found")
+                    .font(.footnote)
+                    .foregroundStyle(skin.resolvedTextSecondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 8), spacing: 2) {
                     ForEach(filteredEmojis, id: \.self) { emoji in
@@ -164,6 +188,7 @@ struct EmojiPickerView: View {
                 .padding(.horizontal, DS.Spacing.sm)
                 .padding(.vertical, DS.Spacing.xs)
             }
+            } // else: non-empty grid
         }
         .frame(width: DS.Size.emojiPickerWidth, height: DS.Size.emojiPickerHeight)
         .skinPlatter(skin)
@@ -173,6 +198,9 @@ struct EmojiPickerView: View {
 /// A button that shows the emoji picker popover and inserts selected emoji into a text binding.
 struct EmojiPickerButton: View {
     @Binding var text: String
+    /// Insertion point (UTF-16 offset) mirrored from the editor. nil =
+    /// no editor caret available; the emoji is appended.
+    var caret: Binding<Int>? = nil
     @State private var showPicker = false
     @Environment(\.activeSkin) private var skin
 
@@ -186,9 +214,22 @@ struct EmojiPickerButton: View {
         }
         .buttonStyle(.plain)
         .help("Insert emoji")
+        .accessibilityLabel("Insert emoji")
         .popover(isPresented: $showPicker, arrowEdge: .bottom) {
             EmojiPickerView { emoji in
-                text.append(emoji)
+                // At the cursor, not at the end of the notes: an emoji
+                // picked mid-sentence used to land after the last line.
+                if let caret {
+                    let current = text as NSString
+                    let location = min(max(caret.wrappedValue, 0), current.length)
+                    text = current.replacingCharacters(
+                        in: NSRange(location: location, length: 0),
+                        with: emoji
+                    )
+                    caret.wrappedValue = location + (emoji as NSString).length
+                } else {
+                    text.append(emoji)
+                }
             }
         }
     }

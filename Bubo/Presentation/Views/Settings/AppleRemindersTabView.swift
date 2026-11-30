@@ -71,7 +71,7 @@ struct AppleRemindersTabView: View {
         @Bindable var settings = settings
         Section {
             Toggle(isOn: $settings.isRemindersSyncEnabled) {
-                Text("Import Reminders into Backlog")
+                Text("Import reminders as tasks")
                     .fontWeight(.regular)
             }
             .toggleStyle(.switch)
@@ -82,7 +82,7 @@ struct AppleRemindersTabView: View {
                         Label("Access granted", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(skin.resolvedSuccessColor)
                         Spacer()
-                        Text("\(viewModel.availableRemindersLists.count) lists")
+                        Text(viewModel.availableRemindersLists.count == 1 ? "1 list" : "\(viewModel.availableRemindersLists.count) lists")
                             .foregroundStyle(skin.resolvedTextSecondary)
                             .font(.footnote)
                     }
@@ -149,7 +149,7 @@ struct AppleRemindersTabView: View {
             Text("Apple Reminders")
         } footer: {
             if settings.isRemindersSyncEnabled {
-                Text("Incomplete reminders from selected lists are imported into the backlog for scheduling.")
+                Text("Incomplete reminders from selected lists are imported as tasks for scheduling.")
             }
         }
     }
@@ -173,8 +173,8 @@ struct AppleRemindersTabView: View {
             Text("Lists")
         } footer: {
             Text(settings.selectedRemindersListIds.isEmpty
-                ? "Importing from all \(allLists.count) lists"
-                : "Selected: \(settings.selectedRemindersListIds.count) of \(allLists.count)")
+                ? "Importing from every list, including ones you add later."
+                : "Importing from \(settings.selectedRemindersListIds.count) of \(allLists.count) lists. At least one stays selected.")
         }
 
         if !settings.selectedRemindersListIds.isEmpty {
@@ -189,6 +189,10 @@ struct AppleRemindersTabView: View {
                                         settings.selectedRemindersListIds.append(list.id)
                                     }
                                 } else {
+                                    // Empty selection MEANS «all lists» —
+                                    // unchecking the last one would silently
+                                    // re-enable every list (see Calendars).
+                                    guard settings.selectedRemindersListIds.count > 1 else { return }
                                     settings.selectedRemindersListIds.removeAll { $0 == list.id }
                                 }
                                 if settings.selectedRemindersListIds.count == allLists.count {
@@ -267,7 +271,7 @@ struct AppleRemindersTabView: View {
 
                 Spacer()
 
-                Button("Clear") {
+                Button("Import Again") {
                     syncService.clearDismissedReminderIds()
                     syncService.syncNow()
                 }
@@ -276,7 +280,7 @@ struct AppleRemindersTabView: View {
         } header: {
             Text("Dismissed Reminders")
         } footer: {
-            Text("Reminders you deleted from the backlog are skipped on future syncs. Clear this list to import them again.")
+            Text("Reminders whose tasks you deleted in Bubo are skipped on future syncs.")
         }
     }
 
@@ -289,7 +293,7 @@ struct AppleRemindersTabView: View {
 
         Section {
             Toggle(isOn: $settings.remindersExportEnabled) {
-                Text("Push Bubo tasks to Reminders")
+                Text("Send Bubo tasks to Reminders")
                     .fontWeight(.regular)
             }
             .toggleStyle(.switch)
@@ -312,7 +316,7 @@ struct AppleRemindersTabView: View {
                         .labelsHidden()
                         .fixedSize()
                     }
-                    Text("New Bubo tasks are created in this Reminders list. Edits and schedule changes in Bubo also push back automatically.")
+                    Text("Edits and schedule changes in Bubo update the reminder automatically.")
                         .font(.footnote)
                         .foregroundStyle(skin.resolvedTextSecondary)
                 }
@@ -322,7 +326,7 @@ struct AppleRemindersTabView: View {
                         Text("Delete reminder when task is removed")
                             .fontWeight(.regular)
                     }
-                    Text("When you remove a linked task from the backlog, its reminder is deleted from Apple Reminders too.")
+                    Text("When you delete a linked task in Bubo, its reminder is deleted from Apple Reminders too.")
                         .font(.footnote)
                         .foregroundStyle(skin.resolvedTextSecondary)
                 }
@@ -389,7 +393,12 @@ struct AppleRemindersTabView: View {
                         settings.remindersScheduleAlarmLeadMinutes.append(
                             ReminderInterval(minutes: viewModel.newScheduleAlarmLeadMinutes)
                         )
+                        settings.remindersScheduleAlarmLeadMinutes.sort { $0.minutes > $1.minutes }
                     }
+                    // A duplicate lead time would ring twice at once.
+                    .disabled(settings.remindersScheduleAlarmLeadMinutes.contains {
+                        $0.minutes == viewModel.newScheduleAlarmLeadMinutes
+                    })
                 }
             }
         } header: {
@@ -398,7 +407,7 @@ struct AppleRemindersTabView: View {
             if settings.remindersScheduleAlarms {
                 Text("An alarm always fires at the scheduled time. Lead-time alarms stack on top so you get a heads-up before the task starts. Requires iCloud Reminders enabled on the device and notifications allowed for Reminders.app.")
             } else {
-                Text("When a backlog task is scheduled in Bubo, an alarm is added to the linked Reminder so iPhone and iPad ring at that moment via iCloud.")
+                Text("When a task is scheduled in Bubo, an alarm is added to the linked Reminder so iPhone and iPad ring at that moment via iCloud.")
             }
         }
     }

@@ -36,7 +36,7 @@ struct SlotAlternativesPopover: View {
 
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.setLocalizedDateFormatFromTemplate("H:mm")
+        f.timeStyle = .short
         return f
     }()
 
@@ -73,23 +73,22 @@ struct SlotAlternativesPopover: View {
                 .keyboardShortcut(.cancelAction)
                 .opacity(0)
                 .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
         )
     }
 
     @ViewBuilder
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("Schedule \u{201C}\(task.title)\u{201D}")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(skin.resolvedTextPrimary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: DS.Spacing.xs)
-            Text("\(scenarios.count)")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(skin.resolvedTextTertiary)
-        }
-        Text("Pick a slot — others stay where they are if you skip.")
+        // No bare count on the trailing edge: an unlabelled «3» next
+        // to three visibly numbered rows was the same fact twice (§3)
+        // and read as a badge with no meaning.
+        Text("Schedule \u{201C}\(task.title)\u{201D}")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(skin.resolvedTextPrimary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .help(task.title)
+        Text("Pick a time. Press Esc to leave your schedule as it is.")
             .font(.caption)
             .foregroundStyle(skin.resolvedTextTertiary)
             .fixedSize(horizontal: false, vertical: true)
@@ -155,7 +154,7 @@ private struct AlternativeRow: View {
 
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.setLocalizedDateFormatFromTemplate("H:mm")
+        f.timeStyle = .short
         return f
     }()
 
@@ -216,7 +215,7 @@ private struct AlternativeRow: View {
     }
 
     private var primaryLabel: String {
-        guard let slot else { return "No fit" }
+        guard let slot else { return "No room" }
         let cal = Calendar.current
         let start = Self.timeFormatter.string(from: slot.start)
         let end = Self.timeFormatter.string(from: slot.end)
@@ -233,22 +232,22 @@ private struct AlternativeRow: View {
 
     private var secondaryLabel: String? {
         guard slot != nil else {
-            return "The optimizer couldn't place this task in this plan."
+            return "This option has no room for the task"
         }
         if isBest { return nil }
-        if movedCount == 0 { return "Same other events as the best pick." }
+        if movedCount == 0 { return "Nothing else moves" }
         return movedCount == 1
-            ? "Also reshuffles 1 other event."
-            : "Also reshuffles \(movedCount) other events."
+            ? "Also moves 1 other event"
+            : "Also moves \(movedCount) other events"
     }
 
     private var helpText: String {
-        guard slot != nil else { return "No fit in this plan" }
-        return "Schedule into this slot"
+        guard slot != nil else { return "No room for the task in this option" }
+        return "Schedule at this time"
     }
 
     private var accessibilityLabel: String {
-        guard slot != nil else { return "Option \(rank), no fit" }
+        guard slot != nil else { return "Option \(rank), no room" }
         let base = "Option \(rank), \(primaryLabel)"
         if let secondary = secondaryLabel {
             return "\(base). \(secondary)"

@@ -218,7 +218,7 @@ struct TimerScreenView: View {
                                 .foregroundStyle(skinAccent)
                         }
                         .buttonStyle(.borderless)
-                        .help("Return to event list")
+                        .help("Back to the timeline")
                     }
                     Button {
                         Haptics.tap()
@@ -239,7 +239,7 @@ struct TimerScreenView: View {
                             .foregroundStyle(isPinned ? skinAccent : skin.resolvedTextSecondary)
                     }
                     .buttonStyle(.borderless)
-                    .help(isPinned ? "Unpin window" : "Pin on top")
+                    .help(isPinned ? "Close the floating timer" : "Keep the timer on top in its own window")
                     .accessibilityLabel(isPinned ? "Unpin timer window" : "Pin timer window on top")
                     })
             )
@@ -302,6 +302,23 @@ struct TimerScreenView: View {
                                 timerRow(components, size: 32)
                             }
                         }
+                        // One spoken fact instead of «05» «m» «12» «s»
+                        // fragments re-announced every second.
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(statusLabel(now))
+                        .accessibilityValue(ended ? "" : spokenRemaining(components))
+                        // VoiceOver twin of the sideways drag: increment
+                        // / decrement moves the end time by 5 minutes
+                        // through the same host callback (a no-op when
+                        // the timer can't be adjusted).
+                        .accessibilityAdjustableAction { direction in
+                            guard canScrub(now: now), let onAdjustEndDate else { return }
+                            switch direction {
+                            case .increment: onAdjustEndDate(event, quickAdjustMinutes)
+                            case .decrement: onAdjustEndDate(event, -quickAdjustMinutes)
+                            @unknown default: break
+                            }
+                        }
                     }
                     .scaleEffect(scrubArmed ? 1.03 : 1.0)
                     .animation(skin.resolvedMicroAnimation, value: scrubArmed)
@@ -314,7 +331,18 @@ struct TimerScreenView: View {
                     .gesture(scrubGesture(now: now),
                              including: canScrub(now: now) ? .gesture : .none)
                     .overlay(scrubBadge.padding(.top, DS.Size.timerRingDiameter * 0.55))
+                    // The ring's two drag gestures had no visible or
+                    // hover affordance at all — the tooltip is the one
+                    // place a pointer user can learn they exist.
+                    .help(scrubHelp(now: now))
                     .staggeredEntrance(index: 0)
+
+                    // Visible twins of the ring's drag gestures — the
+                    // drags stay as the fast path, but a verb needs
+                    // pixels of its own (a tooltip is not an affordance).
+                    if canScrub(now: now) {
+                        adjustControls(now: now)
+                    }
 
                     // Pomodoro segment indicator — round number and work/break status.
                     // Prefers the pomodoroConfig-driven phase for single-event
@@ -464,6 +492,63 @@ struct TimerScreenView: View {
             && !event.isRecurring
             && (event.eventType == .standard || event.eventType == .pomodoro)
             && isInProgress(now)
+    }
+
+    /// Step used by the visible −/+ and Pause controls and by the
+    /// VoiceOver adjustable action.
+    private var quickAdjustMinutes: Int { 5 }
+
+    /// Quiet chip row under the ring: «− 5 min» / «+ 5 min» move the
+    /// end time, «Pause 5 min» shifts the whole session — each through
+    /// the SAME host callback its drag gesture commits to, so clamps,
+    /// toasts and undo behave identically. Secondary voice only (§1):
+    /// the screen keeps its single primary.
+    @ViewBuilder
+    private func adjustControls(now: Date) -> some View {
+        HStack(spacing: DS.Spacing.sm) {
+            if let onAdjustEndDate {
+                ChipButton(variant: .quiet, icon: "minus", title: "\(quickAdjustMinutes)\u{00A0}min") {
+                    Haptics.tap()
+                    onAdjustEndDate(event, -quickAdjustMinutes)
+                }
+                // The host floors the end at «now + 1 min»; don't offer
+                // a step that would be swallowed by that clamp.
+                .disabled(secondsUntilEnd(now) <= (quickAdjustMinutes + 1) * 60)
+                .help("End \(quickAdjustMinutes) minutes sooner")
+                .accessibilityLabel("End \(quickAdjustMinutes) minutes sooner")
+
+                ChipButton(variant: .quiet, icon: "plus", title: "\(quickAdjustMinutes)\u{00A0}min") {
+                    Haptics.tap()
+                    onAdjustEndDate(event, quickAdjustMinutes)
+                }
+                .help("End \(quickAdjustMinutes) minutes later")
+                .accessibilityLabel("End \(quickAdjustMinutes) minutes later")
+            }
+            if let onShiftSchedule {
+                ChipButton(variant: .quiet, icon: "pause", title: "Pause \(quickAdjustMinutes)\u{00A0}min") {
+                    Haptics.tap()
+                    onShiftSchedule(event, quickAdjustMinutes)
+                }
+                .help("Pause: shift the whole session \(quickAdjustMinutes) minutes later (you can undo)")
+                .accessibilityLabel("Pause for \(quickAdjustMinutes) minutes")
+            }
+        }
+    }
+
+    /// Hover copy for the ring — names only the gestures that are
+    /// actually wired for this event; empty (no tooltip) otherwise.
+    private func scrubHelp(now: Date) -> String {
+        guard canScrub(now: now) else { return "" }
+        switch (onAdjustEndDate != nil, onShiftSchedule != nil) {
+        case (true, true):
+            return "Drag sideways to end later or sooner \u{00B7} drag down to pause"
+        case (true, false):
+            return "Drag sideways to end later or sooner"
+        case (false, true):
+            return "Drag down to pause"
+        case (false, false):
+            return ""
+        }
     }
 
     /// J9: drag-down threshold (in points) before the vertical pause
@@ -669,14 +754,30 @@ struct TimerScreenView: View {
         if hasEnded(now) { return "Ended" }
         if isInProgress(now), let phase = currentPhase(now) {
             switch phase.kind {
-            case .work(let round, let total): return "Work \(round) / \(total)"
-            case .shortBreak:                 return "Break"
-            case .longBreak:                  return "Long break"
-            case .done:                       return "Ended"
+            // The phase name and «Round 1 of 4» live in the capsule
+            // right under the ring (plus the round dots) — the ring
+            // caption only says what the digits count (§3).
+            case .work, .shortBreak, .longBreak: return "Remaining"
+            case .done:                          return "Ended"
             }
         }
         if isInProgress(now) { return "Ends in" }
         return "Starts in"
+    }
+
+    /// VoiceOver phrasing for the ring digits: «5 minutes, 12 seconds».
+    private func spokenRemaining(_ components: [TimeComponent]) -> String {
+        components.map { comp -> String in
+            let n = Int(comp.value) ?? 0
+            let unit: String
+            switch comp.id {
+            case "d": unit = n == 1 ? "day" : "days"
+            case "h": unit = n == 1 ? "hour" : "hours"
+            case "m": unit = n == 1 ? "minute" : "minutes"
+            default:  unit = n == 1 ? "second" : "seconds"
+            }
+            return "\(n) \(unit)"
+        }.joined(separator: ", ")
     }
 
     private func hasDays(_ now: Date) -> Bool {

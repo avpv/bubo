@@ -492,17 +492,21 @@ struct BacklogTaskRow: View {
                     Button { split(task) } label: {
                         Label("Split into Shorter Blocks", systemImage: "scissors")
                     }
-                    .help("Run the optimizer to chunk this task into 2+ sequential blocks")
+                    .help("Break this task into two or more back-to-back blocks")
                 }
-                if let snooze = actions.snooze {
+                // Only for tasks that HAVE a deadline: the verb pushes
+                // the deadline forward, and on an undated task it used
+                // to silently invent one («don't offer a choice without
+                // meaning»). A submenu title carries no ellipsis (HIG
+                // menus), and names what actually moves — the deadline.
+                if let snooze = actions.snooze, task.deadline != nil {
                     Menu {
-                        Button("1 Day")  { snooze(task, 1) }
-                        Button("3 Days") { snooze(task, 3) }
-                        Button("1 Week") { snooze(task, 7) }
+                        Button("By 1 Day")  { snooze(task, 1) }
+                        Button("By 3 Days") { snooze(task, 3) }
+                        Button("By 1 Week") { snooze(task, 7) }
                     } label: {
-                        Label("Snooze For\u{2026}", systemImage: "zzz")
+                        Label("Postpone Deadline", systemImage: "calendar.badge.clock")
                     }
-                    .help("Push the deadline forward by a fixed number of days")
                 }
                 if let setPeriod = actions.setPreferredPeriod {
                     // Sub-menu — period preferences are infrequent edits
@@ -586,7 +590,15 @@ struct BacklogTaskRow: View {
         .onKeyPress(keys: [.space, .return, .upArrow, .downArrow, .delete]) { press in
             switch press.key {
             case .space:
-                actions.complete(task)
+                // Selection mode: Space mirrors the leading checkbox —
+                // it toggles membership instead of completing, so the
+                // keyboard and the pointer never disagree about what
+                // the row's primary verb currently is.
+                if selectionMode, let toggle = actions.toggleSelection {
+                    toggle(task)
+                } else {
+                    actions.complete(task)
+                }
                 return .handled
             case .return:
                 actions.edit(task)

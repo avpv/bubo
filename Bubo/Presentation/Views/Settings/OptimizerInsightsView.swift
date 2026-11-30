@@ -172,7 +172,7 @@ struct OptimizerInsightsView: View {
         ContentUnavailableView {
             Label("We're just getting started", systemImage: "tray")
         } description: {
-            Text("Run a few plans and I'll show you what I've noticed about how you like your day organised.")
+            Text("Run a few plans and I'll show you what I've noticed about how you like your day organized.")
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, DS.Spacing.md)
@@ -227,8 +227,8 @@ struct OptimizerInsightsView: View {
         if let top = learner.intentFrequency.max(by: { $0.value < $1.value }) {
             rows.append(PatternRow(
                 id: "intent-\(top.key)",
-                headline: "Your favourite intent: \(humanise(intentKey: top.key)).",
-                confidence: "Used \(top.value) times",
+                headline: "Your favorite intent: \(humanise(intentKey: top.key)).",
+                confidence: top.value == 1 ? "Used once" : "Used \(top.value) times",
                 symbol: "star"
             ))
         }

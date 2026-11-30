@@ -25,6 +25,11 @@ struct BacklogFullscreenView: View {
     /// Schedule the unscheduled backlog via the optimizer (header «Plan N»
     /// — this screen's single planner verb, REDESIGN.md R4).
     var onScheduleBacklog: (() async -> Void)? = nil
+    /// Schedule exactly these tasks in one optimizer run — the bulk
+    /// bar's «Schedule». Without it the bar fell back to
+    /// `onScheduleBacklog` and planned the WHOLE list, whatever the
+    /// user had ticked.
+    var onScheduleTasks: (([BacklogTask]) async -> Void)? = nil
     /// Per-task «Find a slot now».
     var onScheduleTask: ((BacklogTask) -> Void)? = nil
     /// ⌥-click alternatives preview for one task.
@@ -64,6 +69,7 @@ struct BacklogFullscreenView: View {
         onCreateTaskWithDetails: ((_ prefillTitle: String, _ prefillDuration: Int?) -> Void)? = nil,
         onUndoableAction: ((_ message: String, _ undo: @escaping () -> Void) -> Void)? = nil,
         onScheduleBacklog: (() async -> Void)? = nil,
+        onScheduleTasks: (([BacklogTask]) async -> Void)? = nil,
         onScheduleTask: ((BacklogTask) -> Void)? = nil,
         onLoadAlternativesForTask: ((BacklogTask) async -> [ScheduleScenario])? = nil,
         onPickAlternativeScenario: ((ScheduleScenario) -> Void)? = nil,
@@ -75,6 +81,7 @@ struct BacklogFullscreenView: View {
         self.onEditTask = onEditTask
         self.onCreateTaskWithDetails = onCreateTaskWithDetails
         self.onScheduleBacklog = onScheduleBacklog
+        self.onScheduleTasks = onScheduleTasks
         self.onScheduleTask = onScheduleTask
         self.onLoadAlternativesForTask = onLoadAlternativesForTask
         self.onPickAlternativeScenario = onPickAlternativeScenario
@@ -99,11 +106,17 @@ struct BacklogFullscreenView: View {
         // bands' own chrome under a spacing-0 scaffold (PRINCIPLES §2).
         PopoverScreenLayout {
             PopoverHeader(
-                title: "Backlog",
+                title: "Tasks",
                 showBack: true,
                 // HIG: back label = the name of the previous screen.
                 backLabel: "Today",
-                onBack: onExit
+                // In selection mode Esc belongs to the bulk bar («leave
+                // selection»). Two live Esc bindings made the key
+                // ambiguous — it could pop the whole screen and drop
+                // the selection instead of just closing the mode.
+                backBindsEscape: !model.selectionMode,
+                onBack: onExit,
+                trailing: selectionToggle
             )
 
             // PRINCIPLES §2 — no outer vertical nudge; the gap below the
@@ -138,7 +151,8 @@ struct BacklogFullscreenView: View {
                 // bar's own content padding carries the 16 pt axis.
                 BacklogBulkActionsToolbar(
                     count: model.selectedTaskIds.count,
-                    canSchedule: onScheduleBacklog != nil,
+                    canSchedule: onScheduleTasks != nil || onScheduleBacklog != nil,
+                    canPostpone: model.selectionHasDeadline,
                     onSchedule: { bulkSchedule() },
                     onDeferOneDay: { model.bulkDefer(days: 1) },
                     onDeferOneWeek: { model.bulkDefer(days: 7) },
@@ -166,7 +180,10 @@ struct BacklogFullscreenView: View {
         .environment(\.backlogRowActions, rowActions)
         .frame(width: DS.Popover.width, height: DS.Popover.height)
         .background(BacklogHotKeyBindings(
-            isInputFocused: isInputFocused,
+            // Digits complete rows — suspended while typing AND while
+            // selecting, where the leading slot means «select», not
+            // «complete» (the checkbox tooltip already says so).
+            isInputFocused: isInputFocused || model.selectionMode,
             visibleTasks: model.visibleTasks,
             maxHotKeyTasks: Self.maxHotKeyTasks,
             onComplete: { task in model.complete(task) }
@@ -192,6 +209,30 @@ struct BacklogFullscreenView: View {
         .onChange(of: model.activeTasks.count) { _, _ in
             model.pruneStaleSelection()
         }
+    }
+
+    // MARK: - Selection toggle
+
+    /// «Select» / «Done» in the popover header's trailing slot — the
+    /// visible door into (and out of) multi-select. The mode used to be
+    /// reachable only through a row's context menu and leavable only
+    /// with Esc: a pointer-only user could neither find bulk actions
+    /// nor get back out of them. Hidden while there is nothing to pick.
+    private var selectionToggle: AnyView? {
+        guard model.selectionMode || !model.visibleTasks.isEmpty else { return nil }
+        return AnyView(
+            Button(model.selectionMode ? "Done" : "Select") {
+                if model.selectionMode {
+                    model.exitSelection()
+                } else {
+                    model.enterSelection()
+                }
+            }
+            .buttonStyle(.borderless)
+            .help(model.selectionMode
+                ? "Leave selection (Esc)"
+                : "Select several tasks to schedule, postpone, freeze, or delete together")
+        )
     }
 
     // MARK: - Block header
@@ -264,7 +305,10 @@ struct BacklogFullscreenView: View {
                         minRowHeight: DS.Size.rowMinHeight,
                         onUncomplete: { task in model.uncomplete(task) },
                         onUnfreezeOne: { task in model.unfreezeOneWithUndo(task) },
-                        onUnfreezeAll: { model.unfreezeAllWithUndo() }
+                        onUnfreezeAll: { model.unfreezeAllWithUndo() },
+                        onDeleteFrozen: { task in
+                            withAnimation(DS.Animation.quick) { model.delete(task) }
+                        }
                     )
                 }
                 // Rows hang on the host's contentMargin axis — the same
@@ -282,19 +326,47 @@ struct BacklogFullscreenView: View {
 
     @ViewBuilder
     private var emptyState: some View {
+        // Three honest voices. «Backlog is empty» used to render
+        // whenever the VISIBLE list was empty — including when a
+        // project or a filter was merely hiding a full backlog, which
+        // read as «my tasks are gone».
+        let project = model.activeProjectName
+        let hiddenByNarrowing = !model.activeTasks.isEmpty
         VStack(spacing: DS.Spacing.md) {
-            Image(systemName: "checkmark.circle")
+            Image(systemName: hiddenByNarrowing ? "line.3.horizontal.decrease.circle" : "checkmark.circle")
                 .font(.largeTitle.weight(.light))
                 .foregroundStyle(skin.resolvedTextTertiary)
-            Text("Backlog is empty")
+            Text(emptyStateTitle(project: project, hiddenByNarrowing: hiddenByNarrowing))
                 .font(DS.Typography.headline(skin: skin))
                 .foregroundStyle(skin.resolvedTextPrimary)
-            Text("Add a task below to get going.")
+            Text(emptyStateSubtitle(project: project, hiddenByNarrowing: hiddenByNarrowing))
                 .font(DS.Typography.body(skin: skin))
                 .foregroundStyle(skin.resolvedTextSecondary)
+            if model.smartFilter != nil {
+                Button("Show All Tasks") {
+                    model.smartFilter = nil
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
         }
         .multilineTextAlignment(.center)
         .padding(DS.Spacing.lg)
+    }
+
+    private func emptyStateTitle(project: String?, hiddenByNarrowing: Bool) -> String {
+        if model.smartFilter != nil { return "No matching tasks" }
+        if let project { return "No tasks in \u{201C}\(project)\u{201D}" }
+        return hiddenByNarrowing ? "No matching tasks" : "No tasks yet"
+    }
+
+    private func emptyStateSubtitle(project: String?, hiddenByNarrowing: Bool) -> String {
+        if model.smartFilter != nil { return "Nothing matches the current filter." }
+        if project != nil, hiddenByNarrowing {
+            return "Add one below, or switch to All Tasks in the project menu above."
+        }
+        if project != nil { return "Add a task below \u{2014} it lands in this project." }
+        return "Add a task below to get going."
     }
 
     // MARK: - Rows
@@ -377,14 +449,21 @@ struct BacklogFullscreenView: View {
         isInputFocused = false
     }
 
-    /// Schedule every selected pending task in one optimizer run — reuses
-    /// the host's `onScheduleBacklog` pipe, then exits selection so the
-    /// toast surfaces over the regular list.
+    /// Schedule the selected tasks — and only those — in one optimizer
+    /// run, then exit selection so the toast surfaces over the regular
+    /// list. Falls back to the whole-list pipe only when the host
+    /// hasn't wired the selection-scoped one.
     private func bulkSchedule() {
         Haptics.tap()
-        let run = onScheduleBacklog
+        let ids = model.selectedTaskIds
+        let selected = model.visibleTasks.filter { ids.contains($0.id) }
+        let runSelected = onScheduleTasks
+        let runAll = onScheduleBacklog
         model.exitSelection()
-        guard let run else { return }
-        Task { await run() }
+        if let runSelected, !selected.isEmpty {
+            Task { await runSelected(selected) }
+        } else if let runAll {
+            Task { await runAll() }
+        }
     }
 }

@@ -129,10 +129,23 @@ struct ToastOverlay: View {
                                 .font(.footnote)
                                 .fontWeight(skin.resolvedFontWeight)
                                 .foregroundStyle(skin.accentColor)
+                                // The bare footnote word was a ~30×13 pt
+                                // target for the only recovery path —
+                                // pad the hit area, not the look.
+                                .padding(.horizontal, DS.Spacing.xs)
+                                .padding(.vertical, DS.Spacing.xxs)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .fixedSize()
-                        .accessibilityLabel("Undo action")
+                        // ⌘Z is where every Mac user's hand goes after a
+                        // mistake. The chord lives on the visible button,
+                        // so it exists only while an undoable toast is on
+                        // screen and never shadows text-field undo at
+                        // any other time.
+                        .keyboardShortcut("z", modifiers: .command)
+                        .help("Undo (\u{2318}Z)")
+                        .accessibilityLabel("Undo")
                     }
                 }
                 // PRINCIPLES §2 — density: the toast carries icon +

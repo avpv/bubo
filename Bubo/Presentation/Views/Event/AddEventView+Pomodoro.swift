@@ -44,7 +44,10 @@ extension AddEventView {
                 }
             }
         }
-        .toggleStyle(.switch)
+        // Checkbox like every other form boolean (HIG: switches are
+        // for settings that take effect immediately; a form field
+        // waits for Save).
+        .toggleStyle(.checkbox)
         .controlSize(.small)
         .accessibilityHint("Splits this event into work and break intervals")
     }
@@ -120,11 +123,6 @@ extension AddEventView {
                 .foregroundStyle(skin.resolvedTextSecondary)
 
                 Spacer()
-
-                Link("Learn about Pomodoro combinations", destination: URL(string: "https://github.com/avpv/bubo/blob/HEAD/docs/Pomodoro.md")!)
-                    .font(.footnote)
-                    .foregroundStyle(skinAccent)
-                    .accessibilityHint("Opens in your web browser")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -129,11 +129,12 @@ struct CustomSkinsSection: View {
                 Button {
                     customSkinLoader.revealInFinder()
                 } label: {
-                    Label("Open folder", systemImage: "folder")
+                    Label("Open Folder", systemImage: "folder")
                         .font(.footnote)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(skin.resolvedTextSecondary)
+                .help("Show the skins folder in Finder")
             }
 
             if !customSkinLoader.customSkins.isEmpty {
@@ -148,6 +149,11 @@ struct CustomSkinsSection: View {
                             SkinPreviewCard(skin: skin, isSelected: isSelected)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Skin: \(skin.displayName) by \(skin.author)")
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        // Removal lives only in the context menu — the
+                        // tooltip is its one discoverable hint.
+                        .help("Control-click to remove this skin")
                         .contextMenu {
                             Button(role: .destructive) {
                                 skinPendingRemoval = skin
@@ -163,13 +169,14 @@ struct CustomSkinsSection: View {
             Button {
                 importSkin()
             } label: {
-                Label("Import skin .json file\u{2026}", systemImage: "plus.circle")
+                Label("Import Skin\u{2026}", systemImage: "plus.circle")
                     .font(.subheadline)
             }
             .buttonStyle(.plain)
             .foregroundStyle(skin.resolvedTextSecondary)
+            .help("Import one or more skin .json files")
         }
-        .alert("Import failed", isPresented: .init(
+        .alert("Some skins weren\u{2019}t imported", isPresented: .init(
             get: { importError != nil },
             set: { if !$0 { importError = nil } }
         )) {
@@ -215,8 +222,14 @@ struct CustomSkinsSection: View {
             }
         }
 
+        let failedCount = panel.urls.count - importedCount
         if importedCount == 0 {
-            importError = "Could not read the skin file. Make sure it is a valid skin .json file."
+            importError = panel.urls.count == 1
+                ? "That file isn\u{2019}t a valid skin .json file."
+                : "None of the \(panel.urls.count) files is a valid skin .json file."
+        } else if failedCount > 0 {
+            // Partial failures used to pass silently.
+            importError = "Imported \(importedCount) of \(panel.urls.count) skins. \(failedCount) \(failedCount == 1 ? "file isn\u{2019}t" : "files aren\u{2019}t") a valid skin .json file."
         }
     }
 }
@@ -228,17 +241,17 @@ struct CustomSkinsSection: View {
 struct BackgroundPhotoSection: View {
     @Bindable var settings: ReminderSettings
     @Environment(\.activeSkin) private var skin
+    /// Copy failure surfaced to the user — the picker used to fail
+    /// silently, leaving «I chose a photo and nothing happened».
+    @State private var photoError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.sm) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Global Background Photo")
-                    .font(.subheadline)
-                    .foregroundStyle(skin.resolvedTextPrimary)
-                Text("Overrides all themes and built-in wallpapers across the app")
-                    .font(.footnote)
-                    .foregroundStyle(skin.resolvedTextSecondary)
-            }
+            // The title lives in the section header («Background Photo»)
+            // — one home per fact (PRINCIPLES §3).
+            Text("Replaces the skin background and the wallpaper everywhere in the app.")
+                .font(.footnote)
+                .foregroundStyle(skin.resolvedTextSecondary)
 
             if !settings.customBackgroundPhotoPath.isEmpty,
                let nsImage = NSImage(contentsOfFile: settings.customBackgroundPhotoPath) {
@@ -265,9 +278,12 @@ struct BackgroundPhotoSection: View {
                         Image(systemName: "xmark.circle.fill")
                             .font(DS.Typography.body(skin: skin))
                             .foregroundStyle(skin.resolvedTextSecondary)
+                            // Padding inside the label so the whole
+                            // corner is the hit target, not the glyph.
+                            .padding(DS.Spacing.pillVertical)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .padding(DS.Spacing.pillVertical)
                     .help("Remove photo")
                     .accessibilityLabel("Remove background photo")
                 }
@@ -281,10 +297,14 @@ struct BackgroundPhotoSection: View {
                             .frame(width: 50, alignment: .leading)
                         Slider(value: $settings.customBackgroundPhotoOpacity, in: 0.05...1.0, step: 0.05)
                             .accessibilityLabel("Photo opacity")
-                        Text("\(Int(settings.customBackgroundPhotoOpacity * 100))%")
+                        // Small numeric facts never truncate (§10) —
+                        // «100%» did not fit the old 30 pt slot.
+                        Text("\(Int((settings.customBackgroundPhotoOpacity * 100).rounded()))%")
                             .font(.footnote)
+                            .monospacedDigit()
                             .foregroundStyle(skin.resolvedTextSecondary)
-                            .frame(width: 30, alignment: .trailing)
+                            .fixedSize()
+                            .frame(minWidth: 36, alignment: .trailing)
                     }
                     HStack {
                         Text("Blur")
@@ -295,8 +315,10 @@ struct BackgroundPhotoSection: View {
                             .accessibilityLabel("Photo blur")
                         Text(String(format: "%.1f", settings.customBackgroundPhotoBlur))
                             .font(.footnote)
+                            .monospacedDigit()
                             .foregroundStyle(skin.resolvedTextSecondary)
-                            .frame(width: 30, alignment: .trailing)
+                            .fixedSize()
+                            .frame(minWidth: 36, alignment: .trailing)
                     }
                 }
             }
@@ -306,8 +328,8 @@ struct BackgroundPhotoSection: View {
             } label: {
                 Label(
                     settings.customBackgroundPhotoPath.isEmpty
-                        ? "Choose photo\u{2026}"
-                        : "Change photo\u{2026}",
+                        ? "Choose Photo\u{2026}"
+                        : "Change Photo\u{2026}",
                     systemImage: "photo"
                 )
                 .font(.footnote)
@@ -318,6 +340,14 @@ struct BackgroundPhotoSection: View {
             Text("Recommended size: 720\u{00D7}1200\u{00A0}px (3:5)")
                 .font(.footnote)
                 .foregroundStyle(skin.resolvedTextTertiary)
+        }
+        .alert("Couldn\u{2019}t use that photo", isPresented: .init(
+            get: { photoError != nil },
+            set: { if !$0 { photoError = nil } }
+        )) {
+            Button("OK") { photoError = nil }
+        } message: {
+            Text(photoError ?? "")
         }
     }
 
@@ -349,7 +379,7 @@ struct BackgroundPhotoSection: View {
                 settings.selectedWallpaperID = "none"
             }
         } catch {
-            // Silently fail — user can try again
+            photoError = error.localizedDescription
         }
     }
 }
@@ -365,11 +395,9 @@ struct WallpaperSectionView: View {
         @Bindable var settings = settings
 
         VStack(alignment: .leading, spacing: DS.Spacing.sm) {
-            Text("Choose a background wallpaper")
-                .font(.subheadline)
-                .foregroundStyle(skin.resolvedTextSecondary)
-
-            // Category picker
+            // Category picker — the section header («Wallpaper») already
+            // names the task; a «Choose a background wallpaper» line
+            // under it said the same thing twice (§3).
             Picker("Category", selection: $selectedCategory) {
                 ForEach(WallpaperCategory.allCases) { category in
                     Label(category.displayName, systemImage: category.systemImage)
@@ -396,11 +424,13 @@ struct WallpaperSectionView: View {
                         WallpaperPreviewCard(wallpaper: wallpaper, isSelected: isSelected)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Wallpaper: \(wallpaper.displayName)")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
 
             if selectedCategory == .live {
-                Label("Live wallpapers use animation and may increase energy usage", systemImage: "bolt.fill")
+                Label("Live wallpapers animate and may use more energy.", systemImage: "bolt.fill")
                     .font(.footnote)
                     .foregroundStyle(skin.resolvedTextTertiary)
             }
@@ -444,7 +474,7 @@ struct CloudSyncStatusSection: View {
     var body: some View {
         Section {
             Toggle(isOn: $cloudSyncEnabled) {
-                Label("Sync backlog & settings via iCloud", systemImage: "icloud")
+                Label("Sync tasks & settings via iCloud", systemImage: "icloud")
             }
 
             LabeledContent {
@@ -473,7 +503,7 @@ struct CloudSyncStatusSection: View {
             }
 
             if viewModel.isRestartPending {
-                Label("Restart Bubo to apply the change.", systemImage: "arrow.triangle.2.circlepath")
+                Label("Quit and reopen Bubo to apply this change.", systemImage: "arrow.triangle.2.circlepath")
                     .foregroundStyle(skin.resolvedWarningColor)
             }
 
@@ -544,10 +574,33 @@ struct GeneralTabView: View {
                     Text("15 minutes").tag(15)
                     Text("30 minutes").tag(30)
                 } label: {
-                    Label("Refresh interval", systemImage: "arrow.clockwise")
+                    Label("Sync calendars every", systemImage: "arrow.clockwise")
+                }
+
+                if let lastSync = reminderService.lastSyncDate {
+                    LabeledContent {
+                        Text(lastSync.formatted(date: .abbreviated, time: .shortened))
+                    } label: {
+                        Label("Last sync", systemImage: "clock.arrow.circlepath")
+                    }
+                }
+
+                if reminderService.isUsingCache {
+                    Label("Showing saved data \u{2014} the last sync didn\u{2019}t finish.", systemImage: "internaldrive")
+                        .foregroundStyle(skin.resolvedWarningColor)
+                }
+
+                if reminderService.isStale {
+                    Label("Sync has stalled \u{2014} events may be out of date.", systemImage: "exclamationmark.arrow.circlepath")
+                        .foregroundStyle(skin.resolvedWarningColor)
+                }
+
+                // The fix sits next to the diagnosis (PRINCIPLES §5).
+                Button("Sync Now") {
+                    reminderService.syncFromServers()
                 }
             } header: {
-                Text("Refresh")
+                Text("Calendar Sync")
             }
 
             Section {
@@ -569,7 +622,7 @@ struct GeneralTabView: View {
                             Text(mode.displayName).tag(mode)
                         }
                     } label: {
-                        Label("Count mode", systemImage: "list.number")
+                        Label("Count events in", systemImage: "list.number")
                     }
 
                     if settings.badgeCountMode == .timeWindow {
@@ -577,48 +630,18 @@ struct GeneralTabView: View {
                             value: $settings.badgeTimeWindowHours,
                             in: 1...ReminderService.fetchWindowDays * 24
                         ) {
-                            Label("Time window: \(settings.badgeTimeWindowHours)\u{00A0}h", systemImage: "clock")
+                            Label("Next \(settings.badgeTimeWindowHours)\u{00A0}\(settings.badgeTimeWindowHours == 1 ? "hour" : "hours")", systemImage: "clock")
                         }
                     }
                 }
             } header: {
-                Text("Event Counter Badge")
-            }
-
-            Section {
-                if let lastSync = reminderService.lastSyncDate {
-                    LabeledContent {
-                        Text(lastSync.formatted())
-                    } label: {
-                        Label("Last refresh", systemImage: "clock.arrow.circlepath")
-                    }
+                Text("Menu Bar Badge")
+            } footer: {
+                if settings.showBadgeCount {
+                    Text(settings.badgeCountMode == .timeWindow
+                        ? "The number next to the owl counts events that start within the time window."
+                        : "The number next to the owl counts the events still ahead of you today.")
                 }
-
-                LabeledContent {
-                    Text("\(reminderService.upcomingEvents.count)")
-                        .monospacedDigit()
-                } label: {
-                    Label("Calendar events", systemImage: "calendar")
-                }
-
-                LabeledContent {
-                    Text("\(reminderService.localEvents.count)")
-                        .monospacedDigit()
-                } label: {
-                    Label("Local events", systemImage: "tray")
-                }
-
-                if reminderService.isUsingCache {
-                    Label("Using cached data", systemImage: "internaldrive")
-                        .foregroundStyle(skin.resolvedWarningColor)
-                }
-
-                if reminderService.isStale {
-                    Label("Sync stalled — data may be outdated", systemImage: "exclamationmark.arrow.circlepath")
-                        .foregroundStyle(skin.resolvedWarningColor)
-                }
-            } header: {
-                Text("Status")
             }
 
             CloudSyncStatusSection()
@@ -642,7 +665,7 @@ struct GeneralTabView: View {
         .onAppear {
             settings.launchAtLogin = SMAppService.mainApp.status == .enabled
         }
-        .alert("Cannot change login item", isPresented: .init(
+        .alert("Couldn\u{2019}t change the login item", isPresented: .init(
             get: { loginItemError != nil },
             set: { if !$0 { loginItemError = nil } }
         )) {

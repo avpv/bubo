@@ -10,10 +10,15 @@ struct FormattableTextView: View {
     @Binding var text: String
     var prompt: String = ""
     var promptStyle: Color = Color(nsColor: .placeholderTextColor)
+    /// Optional caret mirror (UTF-16 offset into `text`). The view
+    /// reports the insertion point as it moves, and re-applies the
+    /// binding's value after an external text change — so a host can
+    /// insert at the cursor (emoji picker) instead of appending.
+    var caret: Binding<Int>? = nil
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            FormattableTextViewRepresentable(text: $text)
+            FormattableTextViewRepresentable(text: $text, caret: caret)
 
             if text.isEmpty && !prompt.isEmpty {
                 Text(prompt)
@@ -30,6 +35,7 @@ struct FormattableTextView: View {
 
 private struct FormattableTextViewRepresentable: NSViewRepresentable {
     @Binding var text: String
+    var caret: Binding<Int>? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -64,9 +70,19 @@ private struct FormattableTextViewRepresentable: NSViewRepresentable {
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         guard let textView = scrollView.documentView as? FormattableNSTextView else { return }
         if textView.string != text {
+            // The selection callbacks this triggers must not write the
+            // caret binding back mid-update.
+            context.coordinator.isApplyingExternalChange = true
             let selectedRanges = textView.selectedRanges
             textView.string = text
-            textView.selectedRanges = selectedRanges
+            if let caret {
+                let length = (text as NSString).length
+                let location = min(max(caret.wrappedValue, 0), length)
+                textView.setSelectedRange(NSRange(location: location, length: 0))
+            } else {
+                textView.selectedRanges = selectedRanges
+            }
+            context.coordinator.isApplyingExternalChange = false
         }
     }
 
@@ -77,9 +93,21 @@ private struct FormattableTextViewRepresentable: NSViewRepresentable {
             self.parent = parent
         }
 
+        var isApplyingExternalChange = false
+
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
             parent.text = textView.string
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard !isApplyingExternalChange,
+                  let caret = parent.caret,
+                  let textView = notification.object as? NSTextView else { return }
+            let location = textView.selectedRange().location
+            if caret.wrappedValue != location {
+                caret.wrappedValue = location
+            }
         }
     }
 }

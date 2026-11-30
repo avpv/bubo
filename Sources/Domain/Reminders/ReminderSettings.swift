@@ -100,6 +100,9 @@ public class ReminderSettings: Codable {
     public var syncIntervalMinutes: Int { didSet { scheduleSave() } }
     public var showFullScreenAlert: Bool { didSet { scheduleSave() } }
     public var showSystemNotification: Bool { didSet { scheduleSave() } }
+    /// Tell the user when an upcoming calendar event is removed or
+    /// retimed outside Bubo (organizer cancelled, deleted in Calendar).
+    public var notifyOnCalendarChanges: Bool { didSet { scheduleSave() } }
     public var launchAtLogin: Bool
     public var selectedCalendarIds: [String] { didSet { scheduleSave() } }
     public var isCalendarSyncEnabled: Bool { didSet { scheduleSave() } }
@@ -183,6 +186,7 @@ public class ReminderSettings: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case intervals, syncIntervalMinutes, showFullScreenAlert, showSystemNotification
+        case notifyOnCalendarChanges
         case selectedCalendarIds, isCalendarSyncEnabled, selectedSkinID
         case selectedWallpaperID
         case customBackgroundPhotoPath, customBackgroundPhotoOpacity, customBackgroundPhotoBlur
@@ -203,6 +207,7 @@ public class ReminderSettings: Codable {
         self.syncIntervalMinutes = 5
         self.showFullScreenAlert = true
         self.showSystemNotification = true
+        self.notifyOnCalendarChanges = true
         self.launchAtLogin = false
         self.selectedCalendarIds = [] // empty = sync all
         self.isCalendarSyncEnabled = true
@@ -246,6 +251,7 @@ public class ReminderSettings: Codable {
         syncIntervalMinutes = try container.decode(Int.self, forKey: .syncIntervalMinutes)
         showFullScreenAlert = try container.decode(Bool.self, forKey: .showFullScreenAlert)
         showSystemNotification = try container.decodeIfPresent(Bool.self, forKey: .showSystemNotification) ?? true
+        notifyOnCalendarChanges = try container.decodeIfPresent(Bool.self, forKey: .notifyOnCalendarChanges) ?? true
         launchAtLogin = false
         selectedCalendarIds = try container.decodeIfPresent([String].self, forKey: .selectedCalendarIds) ?? []
         isCalendarSyncEnabled = try container.decodeIfPresent(Bool.self, forKey: .isCalendarSyncEnabled) ?? true
@@ -285,6 +291,7 @@ public class ReminderSettings: Codable {
         try container.encode(syncIntervalMinutes, forKey: .syncIntervalMinutes)
         try container.encode(showFullScreenAlert, forKey: .showFullScreenAlert)
         try container.encode(showSystemNotification, forKey: .showSystemNotification)
+        try container.encode(notifyOnCalendarChanges, forKey: .notifyOnCalendarChanges)
         try container.encode(selectedCalendarIds, forKey: .selectedCalendarIds)
         try container.encode(isCalendarSyncEnabled, forKey: .isCalendarSyncEnabled)
         try container.encode(selectedSkinID, forKey: .selectedSkinID)
@@ -379,6 +386,7 @@ public class ReminderSettings: Codable {
         syncIntervalMinutes = fresh.syncIntervalMinutes
         showFullScreenAlert = fresh.showFullScreenAlert
         showSystemNotification = fresh.showSystemNotification
+        notifyOnCalendarChanges = fresh.notifyOnCalendarChanges
         selectedCalendarIds = fresh.selectedCalendarIds
         isCalendarSyncEnabled = fresh.isCalendarSyncEnabled
         selectedSkinID = fresh.selectedSkinID
@@ -450,5 +458,36 @@ public extension ReminderSettings {
         localProjects.append(project)
         activeProject = .local(project.id)
         return project
+    }
+
+    /// Renames a local project and returns its PREVIOUS name, so the
+    /// caller can re-point tasks (they reference a project by
+    /// `BacklogTask.context` == its name). Returns nil — and changes
+    /// nothing — for an empty name, an unknown id, or a name another
+    /// local project already uses.
+    @discardableResult
+    func renameLocalProject(id: UUID, to name: String) -> String? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let index = localProjects.firstIndex(where: { $0.id == id }) else { return nil }
+        let taken = localProjects.contains {
+            $0.id != id && $0.name.compare(trimmed, options: .caseInsensitive) == .orderedSame
+        }
+        guard !taken else { return nil }
+        let previous = localProjects[index].name
+        localProjects[index].name = trimmed
+        return previous
+    }
+
+    /// Removes a local project and returns it. If it was the active
+    /// project the selection falls back to «all tasks». Tasks are not
+    /// touched here — the caller clears their `context`.
+    @discardableResult
+    func removeLocalProject(id: UUID) -> LocalProject? {
+        guard let index = localProjects.firstIndex(where: { $0.id == id }) else { return nil }
+        if activeProject == .local(id) {
+            activeProject = .all
+        }
+        return localProjects.remove(at: index)
     }
 }

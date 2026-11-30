@@ -149,8 +149,8 @@ struct EventRowView: View {
 
     private var rowAccessibilityHint: String {
         canDrag
-            ? "Press Enter to view details. Long-press and drag vertically to reschedule. Right-click to set reminder."
-            : "Press Enter to view details. Right-click to set reminder."
+            ? "Press Return to view details. Long-press and drag vertically to reschedule. Right-click for more actions."
+            : "Press Return to view details. Right-click for more actions."
     }
 
     private func handleTimelineTick(_ now: Date) {
@@ -289,6 +289,25 @@ struct EventRowView: View {
     @ViewBuilder
     private var contextMenuItems: some View {
         Group {
+            // Verbs every event has, local or synced: join and open.
+            // An external-calendar row used to offer «Set Reminder» and
+            // nothing else — its two most likely intents were missing
+            // from the one menu that is supposed to list them all.
+            if let meetingURL = event.meetingLink {
+                Button {
+                    Haptics.tap()
+                    NSWorkspace.shared.open(meetingURL)
+                } label: {
+                    Label("Join \(event.meetingServiceName ?? "Meeting")", systemImage: "video")
+                }
+            }
+            if let open = actions.tap {
+                Button { open(event) } label: {
+                    Label("Show Details", systemImage: "info.circle")
+                }
+            }
+            Divider()
+
             // Frequent verbs first (HIG menus: list important or
             // frequently used items first): complete + edit lead, the
             // optimizer's long tail collapses into one submenu below.
@@ -487,16 +506,34 @@ struct EventRowView: View {
             // SwiftUI `Button` doesn't receive cursor-placement clicks,
             // so we render the row content directly and let AppKit's
             // text engine own the clicks for the duration of the edit.
-            if isEditingTitle {
-                rowContent(now: now)
-            } else {
-                Button {
-                    Haptics.tap()
-                    actions.tap?(event)
-                } label: {
+            Group {
+                if isEditingTitle {
                     rowContent(now: now)
+                } else {
+                    Button {
+                        Haptics.tap()
+                        actions.tap?(event)
+                    } label: {
+                        rowContent(now: now)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
+            }
+            // Hover actions float OVER the row's trailing edge on their
+            // own material capsule instead of joining the HStack. As a
+            // sibling they took ~90 pt from the title the moment the
+            // pointer arrived, so a two-line title re-wrapped under the
+            // cursor and the row changed height while being aimed at.
+            .overlay(alignment: .trailing) {
+                if isHovered && !isEditingTitle {
+                    hoverActions
+                        .padding(.horizontal, DS.Spacing.sm)
+                        .padding(.vertical, DS.Spacing.xs)
+                        // Regular (not the skin's ultra-thin platter)
+                        // material: the capsule sits on top of the
+                        // title's tail and must hide it, not blur it.
+                        .background(.regularMaterial, in: Capsule())
+                }
             }
 
             // Join meeting — always visible when meeting link exists
@@ -504,10 +541,6 @@ struct EventRowView: View {
                 joinButton(meetingURL)
             }
 
-            // Other actions on hover — slide in from right
-            if isHovered && !isEditingTitle {
-                hoverActions
-            }
         }
     }
 
@@ -592,15 +625,21 @@ struct EventRowView: View {
             .lineLimit(1)
             .fixedSize()
 
-            Text(timeUntilText(now))
-                .font(.system(.footnote, design: skin.resolvedFontDesign, weight: .semibold))
-                // Neutral on every skin (DESIGN_REVIEW R1): a per-row
-                // accent countdown repeated down the timeline devalued
-                // the accent and drowned on same-hue wallpapers; the
-                // semibold weight already sets the fact apart (§7 —
-                // accent never marks routine per-row data).
-                .foregroundStyle(skin.resolvedTextSecondary)
-                .contentTransition(.numericText())
+            // A countdown is a «today» fact. Past 24 h out («in 3 d 4 h»)
+            // it only restates the day header the row already sits
+            // under (PRINCIPLES §3) — a second line of noise per row.
+            let until = timeUntilText(now)
+            if !until.isEmpty {
+                Text(until)
+                    .font(.system(.footnote, design: skin.resolvedFontDesign, weight: .semibold))
+                    // Neutral on every skin (DESIGN_REVIEW R1): a per-row
+                    // accent countdown repeated down the timeline devalued
+                    // the accent and drowned on same-hue wallpapers; the
+                    // semibold weight already sets the fact apart (§7 —
+                    // accent never marks routine per-row data).
+                    .foregroundStyle(skin.resolvedTextSecondary)
+                    .contentTransition(.numericText())
+            }
         }
         .frame(minWidth: DS.Size.timeColumnWidth)
         .padding(.trailing, DS.Spacing.xs)

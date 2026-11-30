@@ -28,9 +28,9 @@ struct SyncStaleBannerRow: View {
     private var title: String {
         if let lastSync {
             let rel = Self.relativeFormatter.localizedString(for: lastSync, relativeTo: Date())
-            return "Calendar not refreshed since \(rel)"
+            return "Calendar last synced \(rel)"
         }
-        return "Calendar not refreshed yet"
+        return "Calendar hasn\u{2019}t synced yet"
     }
 
     var body: some View {
@@ -59,7 +59,7 @@ struct SyncStaleBannerRow: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help("Sync now")
+        .help("Sync Now")
         // Level 1: unified outer content margin so the pill hangs on the
         // same vertical axis as the rest of the popover chrome.
         .padding(.horizontal, DS.Spacing.contentMargin)

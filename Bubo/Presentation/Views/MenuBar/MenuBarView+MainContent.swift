@@ -137,6 +137,7 @@ extension MenuBarView {
                 text: "No internet — calendar data may be outdated",
                 color: skin.resolvedWarningColor
             )
+            .frame(maxWidth: .infinity, alignment: .center)
         } else if !screen.permissionBannerSpecs.isEmpty {
             PermissionBannersCarousel(specs: screen.permissionBannerSpecs)
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -149,7 +150,7 @@ extension MenuBarView {
             .frame(maxWidth: .infinity, alignment: .center)
         } else if settings.isCalendarSyncEnabled, reminderService.isStale {
             SyncStaleBannerRow(lastSync: reminderService.lastSyncDate) {
-                reminderService.syncNow()
+                reminderService.syncFromServers()
             }
             .frame(maxWidth: .infinity, alignment: .center)
         } else if cloudServices.isWarning {
@@ -498,7 +499,7 @@ extension MenuBarView {
                     Text(screen.emptyFilteredStateMessage)
                         .font(DS.Typography.row(skin: skin))
                         .foregroundStyle(skin.resolvedTextSecondary)
-                    Button("Clear filter") {
+                    Button("Clear Filter") {
                         screen.clearFilters()
                     }
                         .buttonStyle(.bordered)
@@ -612,6 +613,22 @@ extension MenuBarView {
                 },
                 onOpenAll: {
                     screen.navigation = .backlog
+                },
+                // Complete straight from the canvas — the shelf's circle
+                // is a real checkbox, not a bullet that opens the
+                // planner. Same undo contract as the backlog screen:
+                // restore the pre-completion snapshot.
+                onCompleteTask: { task in
+                    let snapshot = task
+                    withAnimation(DS.Animation.quick) {
+                        backlog.completeTask(id: task.id)
+                    }
+                    screen.toastState.showSuccess(
+                        "Completed \u{201C}\(task.title)\u{201D}",
+                        icon: "checkmark.circle.fill"
+                    ) {
+                        backlog.updateTask(snapshot)
+                    }
                 }
             )
         }

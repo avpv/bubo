@@ -48,7 +48,7 @@ struct EmptyState: View {
                 Haptics.tap()
                 onAddEvent()
             } label: {
-                Text("Add Event")
+                Text("New Event")
                     .font(.footnote.weight(.regular))
             }
             .buttonStyle(.plain)
@@ -72,7 +72,7 @@ struct EmptyState: View {
                 Haptics.tap()
                 onAddEvent()
             } label: {
-                Label("Add Event", systemImage: "plus")
+                Label("New Event", systemImage: "plus")
             }
             .buttonStyle(.borderedProminent)
             .tint(skin.accentColor)

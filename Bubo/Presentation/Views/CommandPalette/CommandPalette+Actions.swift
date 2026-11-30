@@ -13,8 +13,19 @@ extension CommandPalette {
     func handleSubmit() {
         if let composed = composedRequest, showPowerMode {
             runRequest(composed)
-        } else if !visibleItems.isEmpty {
-            runRequest(visibleItems[min(selectedIndex, visibleItems.count - 1)].request)
+        } else if let row = selectedRow {
+            // ↩ activates whatever row the cursor is on — suggestion,
+            // event result, or catalogue preset.
+            switch row {
+            case .suggestion(let item):
+                runRequest(item.request)
+            case .event(let event):
+                Haptics.tap()
+                onOpenEvent?(event)
+                onDismiss()
+            case .preset(_, let request):
+                runRequest(request)
+            }
         } else if !searchText.isEmpty {
             askAI(searchText)
         }
@@ -45,12 +56,11 @@ extension CommandPalette {
                 switch result {
                 case .success, .partialSuccess:
                     guard !optimizerService.scenarios.isEmpty else {
-                        phase = .failed(message: "No valid schedule found", resolutions: [])
+                        phase = .failed(message: "Couldn\u{2019}t find a schedule that fits. Try a different preset.", resolutions: [])
                         return
                     }
                     optimizerService.applyScenario(at: 0, to: reminderService)
-                    let fmt = DateFormatter()
-                    fmt.setLocalizedDateFormatFromTemplate("H:mm")
+                    let fmt = DS.timeFormatter
                     let scenario = optimizerService.scenarios[0]
                     let infos = scenario.activeGenes.prefix(3).map { g in
                         EventInfo(id: g.eventId, title: g.title,
@@ -99,7 +109,7 @@ extension CommandPalette {
                         phase = .failed(
                             message: "Nothing to rearrange. This plan only moves blocks created in Bubo \u{2014} Apple Calendar events stay where they are.",
                             resolutions: [ActionableResolution(
-                                title: "Include backlog tasks",
+                                title: "Include unscheduled tasks",
                                 modifier: OptimizationRequest(.includeBacklog)
                             )]
                         )
@@ -118,7 +128,7 @@ extension CommandPalette {
 
     func askAI(_ prompt: String) {
         guard agentService.isConfigured else {
-            phase = .failed(message: "Add API key in Settings → Assistant", resolutions: [])
+            phase = .failed(message: "The assistant needs an API key. Add one in Settings \u{2192} Assistant.", resolutions: [])
             return
         }
         Haptics.tap()
@@ -157,8 +167,7 @@ extension CommandPalette {
             let genes = await optimizerService.executeDryRun(w, reminderService: reminderService)
             guard !Task.isCancelled else { return }
             if let genes, !genes.isEmpty {
-                let fmt = DateFormatter()
-                fmt.setLocalizedDateFormatFromTemplate("H:mm")
+                let fmt = DS.timeFormatter
                 dryRunPreview = genes.prefix(2).map {
                     "\($0.title) \(fmt.string(from: $0.startTime))–\(fmt.string(from: $0.endTime))"
                 }.joined(separator: " · ")
@@ -176,12 +185,18 @@ extension CommandPalette {
             Text(key)
                 .font(DS.Typography.machineHint)
                 .foregroundStyle(skin.resolvedTextSecondary)
+                .fixedSize()
                 .padding(.horizontal, DS.Spacing.xs)
                 .padding(.vertical, DS.Spacing.xxs)
                 .background(RoundedRectangle(cornerRadius: DS.Spacing.xs).strokeBorder(skin.resolvedTextTertiary.opacity(DS.Opacity.softAccent), lineWidth: DS.Border.thin))
+            // A long selected-row label («Reschedule “Quarterly
+            // planning review”») truncates instead of wrapping the
+            // footer onto two lines (§10).
             Text(label)
                 .font(.footnote)
                 .foregroundStyle(skin.resolvedTextTertiary)
+                .lineLimit(1)
+                .truncationMode(.tail)
         }
     }
 
@@ -192,8 +207,20 @@ extension CommandPalette {
         Group {
             Button("Power mode") {
                 withAnimation(DS.Animation.quick) {
-                    if !showPowerMode, let top = visibleItems.first {
-                        composedRequest = top.request
+                    // ⌥E customises the row under the cursor (falling
+                    // back to the top suggestion when the cursor is on
+                    // an event, which has no plan to customise).
+                    if !showPowerMode {
+                        switch selectedRow {
+                        case .suggestion(let item)?:
+                            composedRequest = item.request
+                        case .preset(_, let request)?:
+                            composedRequest = request
+                        default:
+                            if let top = visibleItems.first {
+                                composedRequest = top.request
+                            }
+                        }
                     }
                     showPowerMode.toggle()
                 }

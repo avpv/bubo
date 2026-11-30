@@ -17,27 +17,33 @@ struct OptimizerTabView: View {
     /// focus block — without overwhelming the picker.
     private let defaultDurationChoices: [Int] = [15, 30, 60, 90]
 
+    /// Resetting learned preferences is irreversible — confirmed first
+    /// (HIG: confirm destructive actions that can't be undone).
+    @State private var confirmingLearningReset = false
+
+    /// Legal lunch-end hours: strictly after the start, up to 23:00.
+    private var lunchEndChoices: [Int] {
+        let start = min(22, max(0, optimizerService.optimizer.preferences.lunchWindowStart))
+        return Array((start + 1)...23)
+    }
+
+    /// Repairs a stored lunch window whose end is not after its start
+    /// (older builds allowed it), so the end picker always has a
+    /// matching option instead of rendering blank.
+    private func normalizeLunchWindow() {
+        let prefs = optimizerService.optimizer.preferences
+        let start = min(22, max(0, prefs.lunchWindowStart))
+        let end = min(23, max(start + 1, prefs.lunchWindowEnd))
+        guard start != prefs.lunchWindowStart || end != prefs.lunchWindowEnd else { return }
+        optimizerService.optimizer.preferences.lunchWindowStart = start
+        optimizerService.optimizer.preferences.lunchWindowEnd = end
+        optimizerService.savePreferences()
+    }
+
     var body: some View {
         @Bindable var service = optimizerService
 
         Form {
-            // Main-Job fix #1 — delegation contract surfaces the
-            // explicit "what I do / what I never do" promise so
-            // "доверить машине" has something to evaluate.
-            Section {
-                DelegationContractView()
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-            }
-
-            // Main-Job fix #2 — visible track record from
-            // `IntentLearner`. Trust grows from visible history.
-            Section {
-                OptimizerInsightsView()
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-            }
-
             Section {
                 // Ranges mirror the service's invariants (start 0…22,
                 // end 1…23) so the picker can't even offer a value the
@@ -45,12 +51,14 @@ struct OptimizerTabView: View {
                 // legal end, and an end of 0:00 has no legal start.
                 Picker("Start", selection: $service.workingHoursStart) {
                     ForEach(0...22, id: \.self) { hour in
-                        Text("\(hour):00").tag(hour)
+                        Text(DS.hourLabel(hour)).tag(hour)
                     }
                 }
                 Picker("End", selection: $service.workingHoursEnd) {
-                    ForEach(1...23, id: \.self) { hour in
-                        Text("\(hour):00").tag(hour)
+                    // Only hours after the start — the service would
+                    // bounce anything else anyway.
+                    ForEach(Array((min(22, service.workingHoursStart) + 1)...23), id: \.self) { hour in
+                        Text(DS.hourLabel(hour)).tag(hour)
                     }
                 }
                 VStack(alignment: .leading, spacing: DS.Spacing.xs) {
@@ -105,10 +113,18 @@ struct OptimizerTabView: View {
                     HStack(spacing: DS.Spacing.sm) {
                         Picker("Lunch window start", selection: Binding(
                             get: { optimizerService.optimizer.preferences.lunchWindowStart },
-                            set: { optimizerService.optimizer.preferences.lunchWindowStart = $0; optimizerService.savePreferences() }
+                            set: { newStart in
+                                // Keep end > start: moving the start past
+                                // the end drags the end along one hour.
+                                optimizerService.optimizer.preferences.lunchWindowStart = newStart
+                                if optimizerService.optimizer.preferences.lunchWindowEnd <= newStart {
+                                    optimizerService.optimizer.preferences.lunchWindowEnd = newStart + 1
+                                }
+                                optimizerService.savePreferences()
+                            }
                         )) {
-                            ForEach(0...23, id: \.self) { h in
-                                Text("\(h):00").tag(h)
+                            ForEach(0...22, id: \.self) { h in
+                                Text(DS.hourLabel(h)).tag(h)
                             }
                         }
                         .labelsHidden()
@@ -119,8 +135,10 @@ struct OptimizerTabView: View {
                             get: { optimizerService.optimizer.preferences.lunchWindowEnd },
                             set: { optimizerService.optimizer.preferences.lunchWindowEnd = $0; optimizerService.savePreferences() }
                         )) {
-                            ForEach(0...23, id: \.self) { h in
-                                Text("\(h):00").tag(h)
+                            // Only hours after the start are offered —
+                            // an end at or before the start can't be picked.
+                            ForEach(lunchEndChoices, id: \.self) { h in
+                                Text(DS.hourLabel(h)).tag(h)
                             }
                         }
                         .labelsHidden()
@@ -133,17 +151,50 @@ struct OptimizerTabView: View {
 
             Section {
                 LabeledContent("Feedback collected") {
-                    Text("\(optimizerService.optimizer.preferenceLearner.feedbackHistory.count) action(s)")
+                    let feedbackCount = optimizerService.optimizer.preferenceLearner.feedbackHistory.count
+                    Text(feedbackCount == 1 ? "1 action" : "\(feedbackCount) actions")
                         .monospacedDigit()
                 }
 
-                Button("Reset Learned Preferences", role: .destructive) {
-                    optimizerService.optimizer.preferenceLearner.reset()
+                Button("Reset Learned Preferences\u{2026}", role: .destructive) {
+                    confirmingLearningReset = true
+                }
+                .disabled(optimizerService.optimizer.preferenceLearner.feedbackHistory.isEmpty)
+                .confirmationDialog(
+                    "Reset learned preferences?",
+                    isPresented: $confirmingLearningReset,
+                    titleVisibility: .visible
+                ) {
+                    Button("Reset", role: .destructive) {
+                        optimizerService.optimizer.preferenceLearner.reset()
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Bubo forgets what it learned from your accepted and rejected plans. This can\u{2019}t be undone.")
                 }
             } header: {
                 Text("Learning")
+            } footer: {
+                Text("Bubo tunes its suggestions from the plans you keep, move, or undo.")
+            }
+
+            // Reading matter sits BELOW the controls: the settings
+            // people open this pane to change (hours, days, lunch,
+            // durations) used to start under two screens of prose.
+            // Track record first, then the standing promise.
+            Section {
+                OptimizerInsightsView()
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+            }
+
+            Section {
+                DelegationContractView()
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
             }
         }
         .formStyle(.grouped)
+        .onAppear(perform: normalizeLunchWindow)
     }
 }

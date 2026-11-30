@@ -23,8 +23,10 @@ struct GhostEventRow: View {
     @State private var pulse: Bool = false
 
     private var formattedRange: String {
-        let fmt = DateFormatter()
-        fmt.setLocalizedDateFormatFromTemplate("H:mm")
+        // Same formatter as event rows (`CalendarEvent.formattedTime`):
+        // the forced-24h «H:mm» template put «14:00–15:00» right under
+        // «2:00 PM» events for 12-hour users.
+        let fmt = DS.timeFormatter
         return "\(fmt.string(from: start))–\(fmt.string(from: end))"
     }
 
@@ -62,7 +64,7 @@ struct GhostEventRow: View {
                         .font(.body.weight(.regular))
                         .foregroundStyle(skin.resolvedTextPrimary.opacity(DS.Opacity.loudOverlay))
                         .lineLimit(1)
-                    Text("ghost")
+                    Text("Preview")
                         .font(.footnote.weight(.semibold))
                         .tracking(0.5)
                         .padding(.horizontal, DS.Spacing.xs)

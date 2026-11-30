@@ -34,6 +34,12 @@ struct FullScreenAlertView: View {
         skin.isClassic ? Color.accentColor : skin.accentColor
     }
 
+    /// True when a Join button shares the action row — Dismiss then
+    /// wears the quiet outlined voice instead of a second solid pill.
+    private var dismissIsQuiet: Bool {
+        event.meetingLink != nil
+    }
+
     private var skinSecondary: Color {
         skin.isClassic ? Color.accentColor.opacity(DS.Opacity.loudOverlay) : skin.resolvedSecondaryAccent
     }
@@ -42,6 +48,10 @@ struct FullScreenAlertView: View {
         // HIG: Use TimelineView for time-based UI updates instead of Timer.publish
         TimelineView(.periodic(from: .now, by: 1)) { context in
         let secondsRemaining = max(Int(event.startDate.timeIntervalSince(context.date)), 0)
+        // Past the start the numerals count UP — a frozen «00:00» under
+        // «Started» said nothing about how late the user already is.
+        let secondsElapsed = max(Int(context.date.timeIntervalSince(event.startDate)), 0)
+        let snoozeOptions = Self.snoozeOptions(secondsRemaining: secondsRemaining)
         ZStack {
             // Background: material + skin-tinted overlay
             Rectangle()
@@ -89,7 +99,7 @@ struct FullScreenAlertView: View {
                 // monospaced design — the friendly Clock / Fitness countdown
                 // face, but digits stay equal width so 1-Hz updates don't
                 // shimmy. The weight transition is cross-faded.
-                Text(countdownText(secondsRemaining))
+                Text(secondsRemaining > 0 ? countdownText(secondsRemaining) : countdownText(secondsElapsed, zeroText: "00:00"))
                     .font(DS.Typography.heroCountdown(secondsRemaining: secondsRemaining))
                     .scaleEffect(1.5)
                     .foregroundStyle(countdownDisplayColor(secondsRemaining))
@@ -106,6 +116,10 @@ struct FullScreenAlertView: View {
                     .font(DS.Typography.headline(skin: skin))
                     .foregroundStyle(DS.Colors.onOverlay)
                     .multilineTextAlignment(.center)
+                    // A pasted-agenda title must not push the action
+                    // row off a small display (§10).
+                    .lineLimit(3)
+                    .truncationMode(.tail)
                     .padding(.horizontal, DS.Alert.titlePadding)
 
                 HStack(spacing: DS.Spacing.xl) {
@@ -114,11 +128,17 @@ struct FullScreenAlertView: View {
                         .foregroundStyle(DS.Colors.onOverlay.opacity(DS.Opacity.nearOpaque))
 
                     if let location = event.location, !location.isEmpty {
+                        // Locations are often full meeting URLs — one
+                        // line, middle-truncated, instead of a wrapped
+                        // paragraph next to the time.
                         Label(location, systemImage: "location.fill")
                             .font(DS.Typography.body(skin: skin))
                             .foregroundStyle(DS.Colors.onOverlay.opacity(DS.Opacity.nearOpaque))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                     }
                 }
+                .padding(.horizontal, DS.Alert.titlePadding)
 
                 // J4: heads-up about the next back-to-back event.
                 // Quiet single-line hint — the user is reading the
@@ -154,18 +174,34 @@ struct FullScreenAlertView: View {
                         }) {
                             Text("Dismiss")
                                 .font(DS.Typography.headline(skin: skin))
-                                .foregroundStyle(dismissHovered ? skinAccent : DS.Colors.overlayBackground)
+                                // One primary per surface (PRINCIPLES §1):
+                                // with a Join on the row, Dismiss steps
+                                // back to a quiet outlined pill so the eye
+                                // lands on Join. Alone, it IS the primary
+                                // and keeps the solid fill.
+                                .foregroundStyle(dismissIsQuiet
+                                    ? DS.Colors.onOverlay
+                                    : (dismissHovered ? skinAccent : DS.Colors.overlayBackground))
                                 .padding(.horizontal, DS.Alert.dismissButtonPadding)
                                 .padding(.vertical, DS.Spacing.lg)
                                 .background(
                                     Capsule()
-                                        .fill(DS.Colors.onOverlay)
+                                        .fill(DS.Colors.onOverlay.opacity(
+                                            dismissIsQuiet
+                                                ? (dismissHovered ? DS.Opacity.strongFill : DS.Opacity.mediumFill)
+                                                : 1
+                                        ))
                                 )
                                 .overlay(
                                     Capsule()
-                                        .strokeBorder(skinAccent.opacity(dismissHovered ? 0.5 : 0), lineWidth: DS.Border.medium)
+                                        .strokeBorder(
+                                            dismissIsQuiet
+                                                ? DS.Colors.onOverlay.opacity(DS.Opacity.half)
+                                                : skinAccent.opacity(dismissHovered ? 0.5 : 0),
+                                            lineWidth: DS.Border.medium
+                                        )
                                 )
-                                .shadow(color: DS.Colors.onOverlay.opacity(dismissHovered ? skin.hoverShadowOpacity(in: colorScheme) * 1.5 : skin.shadowOpacity(in: colorScheme) * 2), radius: dismissHovered ? skin.hoverShadowRadius : skin.shadowRadius, y: dismissHovered ? skin.hoverShadowY : skin.shadowY)
+                                .shadow(color: DS.Colors.onOverlay.opacity(dismissIsQuiet ? 0 : (dismissHovered ? skin.hoverShadowOpacity(in: colorScheme) * 1.5 : skin.shadowOpacity(in: colorScheme) * 2)), radius: dismissHovered ? skin.hoverShadowRadius : skin.shadowRadius, y: dismissHovered ? skin.hoverShadowY : skin.shadowY)
                                 .scaleEffect(dismissHovered ? 1.03 : 1.0)
                                 .animation(skin.resolvedMicroAnimation, value: dismissHovered)
                         }
@@ -175,7 +211,12 @@ struct FullScreenAlertView: View {
                         .accessibilityLabel("Dismiss alert")
 
                         // Join meeting button — skin gradient fill
-                        if let meetingURL = event.meetingLink, let serviceName = event.meetingServiceName {
+                        // A link with no recognised service still gets its
+                        // button: Return joins either way, and a key hint
+                        // that says «Return to join» over no Join button
+                        // was a promise with nothing to point at.
+                        if let meetingURL = event.meetingLink {
+                            let serviceName = event.meetingServiceName ?? "Meeting"
                             Button {
                                 Haptics.impact()
                                 handleJoin(url: meetingURL)
@@ -203,20 +244,28 @@ struct FullScreenAlertView: View {
                     }
 
                     // Snooze row — adaptive to remaining time
-                    if !adaptiveSnoozeOptions(secondsRemaining).isEmpty {
+                    if !snoozeOptions.isEmpty {
                         HStack(spacing: DS.Spacing.md) {
                             Text("Snooze for")
                                 .font(DS.Typography.body(skin: skin, weight: .regular))
                                 .foregroundStyle(DS.Colors.onOverlay.opacity(DS.Opacity.tertiaryText))
 
-                            ForEach(adaptiveSnoozeOptions(secondsRemaining), id: \.self) { minutes in
+                            ForEach(Array(snoozeOptions.enumerated()), id: \.element) { index, minutes in
                                 Button {
                                     Haptics.tap()
                                     onSnooze(minutes)
                                 } label: {
-                                    Text(DS.formatMinutes(minutes))
-                                        .font(DS.Typography.body(skin: skin))
-                                        .foregroundStyle(DS.Colors.onOverlay)
+                                    // The quiet leading digit is the chip's
+                                    // key: 1, 2, 3 snooze from the keyboard
+                                    // (handled by the host's key monitor).
+                                    HStack(spacing: DS.Spacing.sm) {
+                                        Text("\(index + 1)")
+                                            .font(DS.Typography.machineHint)
+                                            .foregroundStyle(DS.Colors.onOverlay.opacity(DS.Opacity.tertiaryText))
+                                        Text(DS.formatMinutes(minutes))
+                                            .font(DS.Typography.body(skin: skin))
+                                            .foregroundStyle(DS.Colors.onOverlay)
+                                    }
                                         .padding(.horizontal, DS.Spacing.xl)
                                         .padding(.vertical, DS.Spacing.sm)
                                         .background(
@@ -232,12 +281,14 @@ struct FullScreenAlertView: View {
                                         )
                                 }
                                 .buttonStyle(.plain)
+                                .help("Hide this alert and show it again in \(DS.formatMinutes(minutes)) (press \(index + 1))")
+                                .accessibilityLabel("Snooze for \(minutes) \(minutes == 1 ? "minute" : "minutes")")
                             }
                         }
                     }
                 }
 
-                Text(event.meetingLink != nil ? "Enter to join \u{00B7} Esc to dismiss" : "Press Enter or Esc to dismiss")
+                Text(keyHint(snoozeCount: snoozeOptions.count))
                     .font(.footnote)
                     .foregroundStyle(DS.Colors.onOverlay.opacity(DS.Opacity.tertiaryText))
                     .accessibilityHidden(true)
@@ -261,6 +312,7 @@ struct FullScreenAlertView: View {
         }
         .focusable()
         .focused($isFocused)
+        .focusEffectDisabled()
         } // TimelineView
         .opacity(isVisible ? 1 : 0)
         .scaleEffect(isVisible ? 1 : (reduceMotion ? 1 : 0.92))
@@ -293,7 +345,10 @@ struct FullScreenAlertView: View {
 
     /// Snooze options adapted to how much time remains before the event starts.
     /// Shows shorter intervals when time is tight, longer ones when there's plenty of room.
-    private func adaptiveSnoozeOptions(_ secondsRemaining: Int) -> [Int] {
+    ///
+    /// Static and nonisolated so the host's AppKit key monitor resolves
+    /// digit keys against exactly the chips on screen.
+    nonisolated static func snoozeOptions(secondsRemaining: Int) -> [Int] {
         let minutesLeft = secondsRemaining / 60
         if minutesLeft <= 0 { return [] } // event already started
         if minutesLeft <= 3 { return [1, 2] }
@@ -338,9 +393,21 @@ struct FullScreenAlertView: View {
 
     // MARK: - Countdown
 
-    private func countdownText(_ secondsRemaining: Int) -> String {
+    /// Key-hint line under the actions — names only the keys that do
+    /// something right now.
+    private func keyHint(snoozeCount: Int) -> String {
+        var parts = event.meetingLink != nil
+            ? ["Return to join", "Esc to dismiss"]
+            : ["Return or Esc to dismiss"]
+        if snoozeCount > 0 {
+            parts.append(snoozeCount == 1 ? "1 to snooze" : "1\u{2013}\(snoozeCount) to snooze")
+        }
+        return parts.joined(separator: " \u{00B7} ")
+    }
+
+    private func countdownText(_ secondsRemaining: Int, zeroText: String = "00:00") -> String {
         if secondsRemaining <= 0 {
-            return "00:00"
+            return zeroText
         }
         let minutes = secondsRemaining / 60
         let seconds = secondsRemaining % 60
@@ -354,7 +421,8 @@ struct FullScreenAlertView: View {
 
     private func headerText(_ secondsRemaining: Int) -> String {
         if secondsRemaining <= 0 {
-            return "Started!"
+            // Paired with the count-up numerals below.
+            return "Running for"
         }
         return "Starts in"
     }

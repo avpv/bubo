@@ -163,8 +163,7 @@ struct SlotPickerPopover: View {
     }
 
     private var slotRangeLabel: String {
-        let fmt = DateFormatter()
-        fmt.setLocalizedDateFormatFromTemplate("H:mm")
+        let fmt = DS.timeFormatter
         return "\(fmt.string(from: slotStart))\u{2013}\(fmt.string(from: slotEnd))"
     }
 
@@ -177,10 +176,9 @@ struct SlotPickerPopover: View {
     }
 
     private static func formatDuration(_ minutes: Int) -> String {
-        if minutes < 60 { return "\(minutes)\u{00A0}min" }
-        let h = minutes / 60
-        let m = minutes % 60
-        return m == 0 ? "\(h)\u{00A0}h" : "\(h)\u{00A0}h \(m)\u{00A0}min"
+        // One duration voice app-wide — the hand-rolled copy here had
+        // drifted from `DS.formatMinutes` (breaking vs non-breaking gap).
+        DS.formatMinutes(minutes)
     }
 
     /// Pending pool — all picker logic operates over this. The caller
@@ -327,6 +325,16 @@ struct SlotPickerPopover: View {
                 .onSubmit(submit)
                 .padding(.vertical, DS.Spacing.xxs)
 
+            // A typed «2h» in a 30-minute hole is shortened to fit —
+            // say so before Return, in the machine voice (§6), instead
+            // of silently queueing a different duration.
+            if let notice = draftClampNotice {
+                Text(notice)
+                    .font(DS.Typography.machineHint)
+                    .foregroundStyle(skin.resolvedTextTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             // Queued-create chips. Existing-task picks already show as
             // checked rows in the candidate list, but a typed-and-Entered
             // create has no candidate row to anchor on — without this
@@ -385,11 +393,11 @@ struct SlotPickerPopover: View {
                     onOpenFullscreenBacklog()
                 } label: {
                     HStack(spacing: DS.Spacing.xs) {
-                        Text("Open in fullscreen")
+                        Text("Open Tasks")
                             .font(.footnote)
                             .foregroundStyle(skin.resolvedTextSecondary)
                         Spacer()
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        Image(systemName: "chevron.right")
                             .font(.caption)
                             .foregroundStyle(skin.resolvedTextTertiary)
                     }
@@ -397,7 +405,9 @@ struct SlotPickerPopover: View {
                     .padding(.vertical, DS.Spacing.xs)
                 }
                 .buttonStyle(.plain)
-                .help("Open the fullscreen backlog to edit, reorder, or set deadlines")
+                .help(hasQueue
+                    ? "Schedule what you picked, then open the backlog to edit, reorder, or set deadlines"
+                    : "Open the full task list to edit, reorder, or set deadlines")
             }
         }
         .padding(DS.Spacing.md)
@@ -419,6 +429,7 @@ struct SlotPickerPopover: View {
                 .keyboardShortcut(.cancelAction)
                 .opacity(0)
                 .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
         )
     }
 
@@ -442,6 +453,24 @@ struct SlotPickerPopover: View {
                 .fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: DS.Spacing.xs)
             if hasQueue {
+                // The one path that throws the picks away. Esc and a
+                // click outside still schedule them (documented), so
+                // without this there was no «never mind» at all.
+                Button {
+                    Haptics.tap()
+                    discard()
+                } label: {
+                    Text("Cancel")
+                        .font(.caption)
+                        .foregroundStyle(skin.resolvedTextSecondary)
+                        .padding(.horizontal, DS.Spacing.xs)
+                        .padding(.vertical, DS.Spacing.xxs)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Close without scheduling these picks")
+                .accessibilityLabel("Cancel \u{2014} discard the picks")
+
                 Button {
                     Haptics.tap()
                     commit()
@@ -473,6 +502,12 @@ struct SlotPickerPopover: View {
                 .tint(skin.accentColor)
                 .frame(height: 2)
                 .padding(.top, -DS.Spacing.xxs)
+            // Esc commits here, unlike most popovers — say it.
+            Text("Esc or a click outside schedules these \u{00B7} Cancel discards")
+                .font(DS.Typography.machineHint)
+                .foregroundStyle(skin.resolvedTextTertiary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
     }
 
@@ -518,7 +553,8 @@ struct SlotPickerPopover: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .help("Remove \u{201C}\(entry.title)\u{201D} from the queue")
+                    .help("Remove \u{201C}\(entry.title)\u{201D} \u{2014} it won't be created")
+                    .accessibilityLabel("Remove \u{201C}\(entry.title)\u{201D}, planned for \(timeStr)")
                 }
             }
             .padding(.vertical, DS.Spacing.xxs)
@@ -527,7 +563,7 @@ struct SlotPickerPopover: View {
 
     private static let shortTimeFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.setLocalizedDateFormatFromTemplate("H:mm")
+        f.timeStyle = .short
         return f
     }()
 
@@ -644,6 +680,27 @@ struct SlotPickerPopover: View {
         }
     }
 
+    /// Close without scheduling anything: mark the session committed so
+    /// the `.onDisappear` safety net doesn't flush the queue, then hand
+    /// the host an empty batch (it closes the popover and places
+    /// nothing).
+    private func discard() {
+        guard !didCommit else { return }
+        didCommit = true
+        queue.removeAll()
+        onCommit([])
+    }
+
+    /// Non-nil while the typed draft carries a duration longer than the
+    /// room left in the slot.
+    private var draftClampNotice: String? {
+        guard !draftTitle.trimmingCharacters(in: .whitespaces).isEmpty,
+              remainingMinutes > 0,
+              let requested = BacklogTitleParser.parse(draftTitle).durationMinutes,
+              requested > remainingMinutes else { return nil }
+        return "Only \(Self.formatDuration(remainingMinutes)) left in this slot \u{2014} it will be added as \(Self.formatDuration(remainingMinutes))"
+    }
+
     /// Single-shot commit — every dismissal path funnels here so the
     /// host receives one batch with one undo entry, regardless of how
     /// the user chose to leave (Done / Esc / click-outside / fullscreen).
@@ -659,12 +716,12 @@ struct SlotPickerPopover: View {
     /// hint as the calm form to avoid a third special case).
     private var emptyCandidateMessage: String {
         if pendingPool.isEmpty {
-            return "No backlog tasks yet — type to create one."
+            return "No tasks yet \u{2014} type one above and press Return."
         }
         if hasActiveFilter {
-            return "No tasks match the active filters — adjust them or type to create."
+            return "No tasks match these filters \u{2014} clear one, or type a new task above."
         }
-        return "No matching tasks — type to create one."
+        return "No matching tasks \u{2014} type a new one above."
     }
 
     // MARK: - Filter chips
@@ -696,7 +753,7 @@ struct SlotPickerPopover: View {
 
                 if hasAnySmartChip && (!projects.isEmpty || !colors.isEmpty) {
                     Divider()
-                        .frame(height: 14)
+                        .frame(height: DS.Size.iconMedium)
                         .padding(.horizontal, DS.Spacing.xxs)
                 }
 
@@ -706,7 +763,7 @@ struct SlotPickerPopover: View {
 
                 if !projects.isEmpty && !colors.isEmpty {
                     Divider()
-                        .frame(height: 14)
+                        .frame(height: DS.Size.iconMedium)
                         .padding(.horizontal, DS.Spacing.xxs)
                 }
 
@@ -759,9 +816,11 @@ struct SlotPickerPopover: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(label), \(count)")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
         .help(
             isOn
-                ? "Showing only \(label.lowercased()) — tap to clear"
+                ? "Showing only \(label.lowercased()) \u{2014} click to clear"
                 : (filter == nil
                     ? "Show all pending tasks"
                     : "Filter to \(label.lowercased()) tasks")
@@ -791,7 +850,8 @@ struct SlotPickerPopover: View {
                 )
         }
         .buttonStyle(.plain)
-        .help(isOn ? "Showing tasks in \u{201C}\(project)\u{201D} — tap to clear" : "Filter to \u{201C}\(project)\u{201D}")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .help(isOn ? "Showing tasks in \u{201C}\(project)\u{201D} \u{2014} click to clear" : "Show only tasks in \u{201C}\(project)\u{201D}")
     }
 
     @ViewBuilder
@@ -816,9 +876,17 @@ struct SlotPickerPopover: View {
                 .background(
                     Capsule().fill(color.color.opacity(isOn ? DS.Opacity.subtleFill : 0))
                 )
+                // The 10 pt dot was the whole target; give it the
+                // compact-chip height its text siblings have.
+                .frame(minWidth: DS.Size.chipHeight, minHeight: DS.Size.chipHeightCompact)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(isOn ? "Showing only \(color.rawValue) tasks — tap to clear" : "Filter to \(color.rawValue) tasks")
+        .accessibilityLabel("\(color.contextLabel ?? color.rawValue.capitalized) colour")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .help(isOn
+            ? "Showing only \(color.contextLabel ?? color.rawValue) tasks \u{2014} click to clear"
+            : "Show only \(color.contextLabel ?? color.rawValue) tasks")
     }
 }
 
@@ -851,7 +919,7 @@ private struct SlotPickerCandidateRow: View {
 
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.setLocalizedDateFormatFromTemplate("H:mm")
+        f.timeStyle = .short
         return f
     }()
 
@@ -910,10 +978,12 @@ private struct SlotPickerCandidateRow: View {
                 RoundedRectangle(cornerRadius: DS.Size.subtleCornerRadius, style: .continuous)
                     .fill(rowFill)
             )
-            .opacity(isEnabled ? 1.0 : 0.55)
+            .opacity(isEnabled ? 1.0 : DS.Opacity.half)
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
+        .accessibilityLabel("\(task.title), \(durationLabel)")
+        .accessibilityValue(isQueued ? "Picked" : (canQueue ? "" : "Doesn't fit"))
         .onHover { hovering in
             withAnimation(DS.Animation.motionAware(DS.Animation.quick, reduceMotion: reduceMotion)) {
                 isHovered = hovering
@@ -942,13 +1012,13 @@ private struct SlotPickerCandidateRow: View {
 
     private var helpText: String {
         if isQueued {
-            return "Queued — tap to remove"
+            return "Picked \u{2014} click to remove"
         }
         if !canQueue {
             return remainingMinutes <= 0
                 ? "The slot is already full"
                 : "Doesn't fit the remaining time"
         }
-        return "Add to slot"
+        return "Add to this slot"
     }
 }

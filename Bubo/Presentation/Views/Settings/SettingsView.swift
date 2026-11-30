@@ -22,6 +22,19 @@ struct SettingsView: View {
 
         var id: String { rawValue }
 
+        /// Sidebar / window-title label. Separate from `rawValue`,
+        /// which is persisted (`lastViewedPane`) and must not change.
+        /// «Reminders» next to «Notifications» left two panes that
+        /// both sounded like «where my reminders are set» — the sync
+        /// pane names its source, the alert pane names its job.
+        var title: String {
+            switch self {
+            case .appleReminders: "Apple Reminders"
+            case .notifications: "Alerts"
+            default: rawValue
+            }
+        }
+
         var icon: String {
             switch self {
             case .general: "gear"
@@ -39,7 +52,7 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             List(SettingsPane.allCases, selection: $selectedPane) { pane in
-                Label(pane.rawValue, systemImage: pane.icon)
+                Label(pane.title, systemImage: pane.icon)
                     .tag(pane)
             }
             .listStyle(.sidebar)
@@ -73,7 +86,7 @@ struct SettingsView: View {
         // Just the pane name — System Settings titles a window «General»,
         // not «General | App» (HIG windows: write a brief title; the app
         // name is already on the Settings scene).
-        .navigationTitle(selectedPane.rawValue)
+        .navigationTitle(selectedPane.title)
         .toolbar(.hidden)
         .environment(viewModel)
         .environment(settings)

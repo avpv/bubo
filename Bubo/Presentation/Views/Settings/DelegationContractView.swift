@@ -7,7 +7,8 @@ import BuboDomain
 // do" surface. Without this, "доверить машине" never starts — the user
 // has no contract to evaluate.
 //
-// Lives in Settings > Optimizer as the first card, and is also surfaced
+// Lives at the bottom of Settings > Optimizer (below the controls it
+// refers to), and is also surfaced
 // on first launch via the onboarding hook. Pure copy + glyphs — no
 // state, no actions. The point is to make the social contract between
 // user and machine explicit and findable.
@@ -103,7 +104,7 @@ struct DelegationContractView: View {
             Image(systemName: "info.circle")
                 .font(.footnote)
                 .foregroundStyle(skin.resolvedTextTertiary)
-            Text("Every change Bubo makes is reversible. Every action is logged. You can adjust this contract any time below — for example, tighten the working hours window or turn off auto-defer.")
+            Text("You set the limits of this contract above \u{2014} working hours, working days, and your lunch window.")
                 .font(.footnote)
                 .foregroundStyle(skin.resolvedTextTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -117,7 +118,7 @@ struct DelegationContractView: View {
     // boundary, no jargon.
 
     private let positiveDuties: [String] = [
-        "Plan your day every morning before you open the popover.",
+        "Plan your day when you ask \u{2014} one click from the timeline or \u{2318}K.",
         "Find slots for new tasks in your free time, respecting deadlines and working hours.",
         "Roll forward overdue tasks overnight so you start tomorrow clean.",
         "Suggest reschedule options when something won't fit.",
@@ -128,9 +129,9 @@ struct DelegationContractView: View {
     private let forbiddenDuties: [String] = [
         "Cancel events you've committed to.",
         "Move events you've locked.",
-        "Run optimization after working hours or on non-working days, unless you ask.",
+        "Place work outside your working hours or on non-working days, unless you ask.",
         "Share your calendar or learned patterns with anyone.",
-        "Surprise you — every change has a visible toast with undo.",
+        "Surprise you \u{2014} a plan I apply shows a toast with Undo.",
         "Make decisions you haven't given me permission to make."
     ]
 }

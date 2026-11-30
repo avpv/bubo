@@ -29,8 +29,11 @@ struct StatusBanner: View {
         .padding(.vertical, DS.Spacing.sm)
         // Level 1: unified outer content margin so the banner hangs on
         // the same vertical axis as the rest of the popover chrome.
+        // (One vertical padding only: the extra xs that used to follow
+        // was the outer margin of the capsule this banner no longer
+        // has — stacked on the sm above it made the band 8 pt taller
+        // than its interactive siblings.)
         .padding(.horizontal, DS.Spacing.contentMargin)
-        .padding(.vertical, DS.Spacing.xs)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Status: \(text)")
         .transition(

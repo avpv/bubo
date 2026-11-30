@@ -17,6 +17,10 @@ struct AssistantTabView: View {
     @State private var apiKeyInput: String = ""
     @State private var isKeyVisible: Bool = false
     @State private var showSaved: Bool = false
+    /// Dropping stale tasks deletes them with no undo surface in the
+    /// Settings window — confirmed first.
+    @State private var confirmingStaleDrop = false
+    @State private var confirmingKeyRemoval = false
 
     // Native grouped Form — same Settings.app vocabulary as
     // `GeneralTabView`; the mode descriptions live in section footers.
@@ -24,16 +28,32 @@ struct AssistantTabView: View {
         Form {
             if let backlogService = optimizerService.backlogService, !backlogService.staleTasks.isEmpty {
                 Section {
-                    Button("Drop Stale Tasks") {
-                        withAnimation(DS.Animation.quick) {
-                            backlogService.dropStaleTasks()
-                        }
+                    Button("Delete Stale Tasks\u{2026}") {
+                        confirmingStaleDrop = true
                     }
                     .buttonStyle(.action(role: .destructive, size: .compact))
+                    .confirmationDialog(
+                        backlogService.staleTasks.count == 1
+                            ? "Delete 1 stale task?"
+                            : "Delete \(backlogService.staleTasks.count) stale tasks?",
+                        isPresented: $confirmingStaleDrop,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Delete", role: .destructive) {
+                            withAnimation(DS.Animation.quick) {
+                                backlogService.dropStaleTasks()
+                            }
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Tasks pending for over 14\u{00A0}days are deleted. This can\u{2019}t be undone.")
+                    }
                 } header: {
-                    Text("Backlog Cleanup")
+                    Text("Task Cleanup")
                 } footer: {
-                    Text("You have \(backlogService.staleTasks.count)\u{00A0}tasks pending for over 14\u{00A0}days.")
+                    Text(backlogService.staleTasks.count == 1
+                        ? "1\u{00A0}task has been pending for over 14\u{00A0}days."
+                        : "\(backlogService.staleTasks.count)\u{00A0}tasks have been pending for over 14\u{00A0}days.")
                 }
             }
 
@@ -42,7 +62,7 @@ struct AssistantTabView: View {
             // assistant (mode, key, usage, privacy).
 
             Section {
-                Picker("", selection: Binding(
+                Picker("Mode", selection: Binding(
                     get: { agentService.mode },
                     set: { agentService.mode = $0 }
                 )) {
@@ -108,7 +128,7 @@ struct AssistantTabView: View {
 
     private var ownKeyDescription: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.xs) {
-            Text("Requests go directly to the DeepSeek API using your key. No rate limits from Bubo, you pay per usage on your DeepSeek account.")
+            Text("Requests go directly to the DeepSeek API using your key. No limits from Bubo \u{2014} you pay DeepSeek for what you use.")
                 .font(.footnote)
                 .foregroundStyle(skin.resolvedTextSecondary)
         }
@@ -125,12 +145,14 @@ struct AssistantTabView: View {
             HStack(spacing: DS.Spacing.sm) {
                 Group {
                     if isKeyVisible {
-                        TextField("sk-...", text: $apiKeyInput)
+                        TextField("sk-\u{2026}", text: $apiKeyInput)
                     } else {
-                        SecureField("sk-...", text: $apiKeyInput)
+                        SecureField("sk-\u{2026}", text: $apiKeyInput)
                     }
                 }
                 .textFieldStyle(.plain)
+                // Return saves — the field used to swallow it.
+                .onSubmit(saveAPIKey)
                 .font(.system(.body, design: .monospaced))
                 .padding(DS.Spacing.sm)
                 .background(skin.resolvedPlatterMaterial.opacity(DS.Opacity.half))
@@ -145,27 +167,33 @@ struct AssistantTabView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(skin.resolvedTextSecondary)
                 .accessibilityLabel(isKeyVisible ? "Hide API key" : "Show API key")
+                .help(isKeyVisible ? "Hide API key" : "Show API key")
             }
 
             HStack(spacing: DS.Spacing.sm) {
-                Button("Save") {
-                    agentService.ownAPIKey = apiKeyInput
-                    showSaved = true
-                    Haptics.tap()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                        showSaved = false
-                    }
-                }
+                Button("Save", action: saveAPIKey)
                 .buttonStyle(.action(role: .primary, size: .compact))
                 .disabled(apiKeyInput.trimmingCharacters(in: .whitespaces).isEmpty)
 
                 if agentService.hasOwnAPIKey {
-                    Button("Clear") {
-                        apiKeyInput = ""
-                        agentService.ownAPIKey = ""
-                        Haptics.tap()
+                    Button("Remove Key\u{2026}") {
+                        confirmingKeyRemoval = true
                     }
                     .buttonStyle(.action(role: .destructive, size: .compact))
+                    .confirmationDialog(
+                        "Remove the API key?",
+                        isPresented: $confirmingKeyRemoval,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Remove Key", role: .destructive) {
+                            apiKeyInput = ""
+                            agentService.ownAPIKey = ""
+                            Haptics.tap()
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("The key is deleted from your Keychain. The assistant stops working in this mode until you add a key again.")
+                    }
                 }
 
                 if showSaved {
@@ -187,6 +215,18 @@ struct AssistantTabView: View {
         }
     }
 
+    private func saveAPIKey() {
+        let trimmed = apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        apiKeyInput = trimmed
+        agentService.ownAPIKey = trimmed
+        showSaved = true
+        Haptics.tap()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            showSaved = false
+        }
+    }
+
     // MARK: - Usage Section
 
     private var usageSection: some View {
@@ -202,7 +242,7 @@ struct AssistantTabView: View {
                 }
 
                 if let resetsAt = agentService.limitResetsAt {
-                    Text("Resets \(resetsAt, style: .relative)")
+                    Text("Resets in \(resetsAt, style: .relative)")
                         .font(.footnote)
                         .foregroundStyle(skin.resolvedTextSecondary)
                 }
@@ -230,9 +270,11 @@ struct AssistantTabView: View {
                 Label("Your text prompt", systemImage: "arrow.up.circle")
                     .font(.footnote)
                     .foregroundStyle(skin.resolvedTextSecondary)
+                    .accessibilityLabel("Sent: your text prompt")
                 Label("Recipe schema (how recipes work)", systemImage: "arrow.up.circle")
                     .font(.footnote)
                     .foregroundStyle(skin.resolvedTextSecondary)
+                    .accessibilityLabel("Sent: recipe schema, how recipes work")
                 Label {
                     Text("Your calendar events").strikethrough()
                 } icon: {
@@ -240,6 +282,8 @@ struct AssistantTabView: View {
                 }
                 .font(.footnote)
                 .foregroundStyle(skin.resolvedTextTertiary)
+                // The strike + glyph carry «not sent» visually only.
+                .accessibilityLabel("Not sent: your calendar events")
                 Label {
                     Text("Your personal data").strikethrough()
                 } icon: {
@@ -247,6 +291,7 @@ struct AssistantTabView: View {
                 }
                 .font(.footnote)
                 .foregroundStyle(skin.resolvedTextTertiary)
+                .accessibilityLabel("Not sent: your personal data")
             }
 
             if agentService.mode == .builtIn {

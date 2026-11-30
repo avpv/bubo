@@ -296,16 +296,81 @@ final class NotificationScheduler {
         // already surface the state change.
     }
 
+    // MARK: - Calendar changes made outside Bubo
+
+    /// More changes than this in one sync collapse into one summary
+    /// notification instead of a burst.
+    static let calendarChangeBurstLimit = 3
+
+    /// Tell the user that upcoming calendar events were removed or
+    /// retimed by someone else. Independent of the reminder alert types
+    /// — its own switch (`notifyOnCalendarChanges`) in Settings → Alerts.
+    func notifyExternalChanges(_ changes: [ExternalCalendarChange]) {
+        guard settings.notifyOnCalendarChanges,
+              !changes.isEmpty,
+              Self.notificationCenterAvailable else { return }
+
+        func when(_ date: Date) -> String {
+            date.formatted(date: .abbreviated, time: .shortened)
+        }
+
+        if changes.count > Self.calendarChangeBurstLimit {
+            let content = UNMutableNotificationContent()
+            content.title = "\(changes.count) calendar events changed"
+            let names = changes.prefix(3).map { $0.event.title }.joined(separator: ", ")
+            content.body = "Removed or rescheduled: \(names)\u{2026}"
+            content.sound = .default
+            UNUserNotificationCenter.current().add(UNNotificationRequest(
+                identifier: "calendar_changes_\(Date().timeIntervalSince1970)",
+                content: content,
+                trigger: nil
+            ))
+            return
+        }
+
+        for change in changes {
+            let content = UNMutableNotificationContent()
+            switch change {
+            case .removed(let event):
+                content.title = "Event removed from calendar"
+                content.body = "\(event.title)\nWas \(when(event.startDate))"
+            case .moved(let event, let newStart):
+                content.title = "Event rescheduled"
+                content.body = "\(event.title)\n\(when(event.startDate)) \u{2192} \(when(newStart))"
+            }
+            content.sound = .default
+            UNUserNotificationCenter.current().add(UNNotificationRequest(
+                identifier: "calendar_change_\(change.event.id)",
+                content: content,
+                trigger: nil
+            ))
+        }
+    }
+
     private func sendSystemNotification(
         for event: CalendarEvent, minutesBefore: Int, isSnooze: Bool
     ) {
         let content = UNMutableNotificationContent()
-        if isSnooze {
-            content.title = "Reminder (snoozed)"
-        } else if minutesBefore <= 0 {
-            content.title = "Meeting starting!"
+        // Name the thing that is actually starting — a task or a focus
+        // block announced as «Meeting starting!» read as a different,
+        // unknown appointment. «Meeting» only when there is a link to
+        // join; otherwise the neutral «Event».
+        let noun: String
+        if event.eventType == .pomodoro {
+            noun = "Focus block"
+        } else if event.isTask {
+            noun = "Task"
+        } else if event.meetingLink != nil {
+            noun = "Meeting"
         } else {
-            content.title = "Meeting in \(minutesBefore)\u{00A0}min"
+            noun = "Event"
+        }
+        if isSnooze {
+            content.title = "\(noun) reminder"
+        } else if minutesBefore <= 0 {
+            content.title = "\(noun) starting now"
+        } else {
+            content.title = "\(noun) in \(minutesBefore)\u{00A0}min"
         }
 
         content.body = "\(event.title)\n\(event.formattedTime)"

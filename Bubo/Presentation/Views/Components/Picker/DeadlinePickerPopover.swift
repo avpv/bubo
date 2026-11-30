@@ -50,6 +50,7 @@ struct DeadlinePickerPopover: View {
                 .foregroundStyle(skin.resolvedTextSecondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .help(title)
 
             // System DatePicker — date + time. Time matters for «end of
             // day» semantics in `BacklogLogic.isUrgent` so the row's
@@ -64,10 +65,9 @@ struct DeadlinePickerPopover: View {
                         Haptics.tap()
                         onSave(nil)
                     } label: {
-                        Text("Clear")
+                        Text("Remove Deadline")
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(skin.resolvedDestructiveColor)
+                    .buttonStyle(.action(role: .destructive, size: .compact))
                 }
 
                 Spacer()
@@ -79,18 +79,16 @@ struct DeadlinePickerPopover: View {
                     Text("Cancel")
                 }
                 .keyboardShortcut(.cancelAction)
-                .buttonStyle(.plain)
+                .buttonStyle(.action(role: .secondary, size: .compact))
 
                 Button {
                     Haptics.tap()
                     onSave(draft)
                 } label: {
                     Text("Save")
-                        .fontWeight(.regular)
                 }
                 .keyboardShortcut(.defaultAction)
-                .buttonStyle(.plain)
-                .foregroundStyle(skin.accentColor)
+                .buttonStyle(.action(role: .primary, size: .compact))
             }
         }
         .padding(DS.Spacing.md)

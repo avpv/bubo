@@ -90,7 +90,7 @@ extension ScheduleIntent {
         case .exclude: return "Exclude events"
         case .onlyOptimize: return "Only optimize selected"
         case .preferPeriod(_, let p): return "Prefer \(p.rawValue)"
-        case .includeBacklog: return "Include backlog tasks"
+        case .includeBacklog: return "Include unscheduled tasks"
         case .includeBacklogTasks(let ids): return "Limit to \(ids.count)\u{00A0}specific tasks"
         case .limitToTopTasks(let c): return "Only top \(c)\u{00A0}tasks"
         case .findSlotsForBacklog: return "Fill free slots for tasks"

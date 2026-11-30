@@ -200,6 +200,12 @@ class ReminderService {
             self.scheduler.pruneFiredReminders(keepingEventIds: Set(events.map { $0.id }))
             self.scheduler.schedule(events)
         }
+        // An event cancelled or retimed in the calendar by someone else
+        // — say so right away instead of letting the row silently
+        // vanish from the timeline.
+        self.syncCoordinator.onExternalChanges = { [weak self] changes in
+            self?.scheduler.notifyExternalChanges(changes)
+        }
 
         loadLocalEvents()
         loadLocalRemindersOverrides()
@@ -282,8 +288,20 @@ class ReminderService {
 
     /// Sync unless the last successful sync is younger than `maxAge`
     /// seconds. The popover calls this on every open.
+    ///
+    /// (`syncFromServers` below is the stronger, user-initiated form.)
     func syncIfOlder(than maxAge: TimeInterval) {
         syncCoordinator.syncIfOlder(than: maxAge)
+    }
+
+    /// The Sync button. Beyond the ordinary sync it makes macOS itself
+    /// go to the calendar servers (`CalendarAppRefresher`) — the step
+    /// the user otherwise performs by opening Calendar. Whatever that
+    /// brings in arrives through the usual store-change push and the
+    /// post-sync re-fetches. User-initiated only.
+    func syncFromServers() {
+        CalendarAppRefresher.shared.reloadFromServers()
+        syncCoordinator.syncNow()
     }
 
     // MARK: - Local Events
@@ -337,6 +355,20 @@ class ReminderService {
         excludedOccurrences.insert(occurrenceId)
         excludedOccurrenceStore.save(excludedOccurrences)
         scheduler.cancel(eventId: occurrenceId)
+    }
+
+    /// Undo of `excludeOccurrence` — puts the occurrence back on the
+    /// timeline and re-arms the series' reminders.
+    func restoreOccurrence(occurrenceId: String) {
+        guard excludedOccurrences.remove(occurrenceId) != nil else { return }
+        excludedOccurrenceStore.save(excludedOccurrences)
+        if let root = localEvents.first(where: { occurrenceId.hasPrefix($0.id) }) {
+            // Same cancel-then-schedule order as `updateLocalEvent`, so
+            // the surviving occurrences don't end up double-scheduled.
+            let expanded = RecurrenceExpander.expand(root, excludedIds: excludedOccurrences)
+            for occurrence in expanded { scheduler.cancel(eventId: occurrence.id) }
+            scheduler.schedule(expanded)
+        }
     }
 
     func seriesEvent(for event: CalendarEvent) -> CalendarEvent? {

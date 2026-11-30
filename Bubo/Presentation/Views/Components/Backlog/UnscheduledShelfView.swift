@@ -26,6 +26,12 @@ struct UnscheduledShelfView: View {
     let onOpenTask: (BacklogTask) -> Void
     /// «All tasks» — hand off to the management layer (fullscreen backlog).
     let onOpenAll: () -> Void
+    /// Complete a task straight from the shelf. Optional: when the host
+    /// wires it, the leading circle becomes a real checkbox (it LOOKS
+    /// like one either way — an inert circle that opened the planner on
+    /// click was status dressed as a control, PRINCIPLES §5). nil keeps
+    /// the circle decorative.
+    var onCompleteTask: ((BacklogTask) -> Void)? = nil
 
     @Environment(\.activeSkin) private var skin
 
@@ -103,7 +109,7 @@ struct UnscheduledShelfView: View {
         .buttonStyle(.plain)
         .help(expansion.accessibilityHint)
         .accessibilityLabel(
-            "Unscheduled: \(tasks.count) tasks, about \(DS.formatMinutes(totalMinutes))"
+            "Unscheduled: \(tasks.count) task\(tasks.count == 1 ? "" : "s"), about \(DS.formatMinutes(totalMinutes))"
         )
         .accessibilityHint(expansion.accessibilityHint)
     }
@@ -112,15 +118,55 @@ struct UnscheduledShelfView: View {
 
     @ViewBuilder
     private func row(for task: BacklogTask) -> some View {
+        HStack(spacing: DS.Spacing.xs) {
+            if let onCompleteTask {
+                Button {
+                    Haptics.tap()
+                    onCompleteTask(task)
+                } label: {
+                    Image(systemName: "circle")
+                        .font(.caption)
+                        .foregroundStyle(skin.resolvedTextSecondary)
+                        .frame(width: DS.Size.chipHeightCompact, height: DS.Size.chipHeightCompact)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Mark complete")
+                .accessibilityLabel("Mark \u{201C}\(task.title)\u{201D} complete")
+            }
+            shelfRowBody(for: task, showsBullet: onCompleteTask == nil)
+        }
+        .padding(.leading, DS.Spacing.sm)
+        .contextMenu {
+            Button { onOpenTask(task) } label: {
+                Label("Plan\u{2026}", systemImage: "wand.and.stars")
+            }
+            if let onCompleteTask {
+                Button { onCompleteTask(task) } label: {
+                    Label("Complete", systemImage: "checkmark.circle.fill")
+                }
+            }
+            Divider()
+            Button { onOpenAll() } label: {
+                Label("Show in Tasks", systemImage: "tray.full")
+            }
+        }
+    }
+
+    /// The planner-opening, draggable part of a shelf row.
+    @ViewBuilder
+    private func shelfRowBody(for task: BacklogTask, showsBullet: Bool) -> some View {
         Button {
             Haptics.tap()
             onOpenTask(task)
         } label: {
             HStack(spacing: DS.Spacing.xs) {
-                Image(systemName: "circle")
-                    .font(.caption)
-                    .foregroundStyle(skin.resolvedTextTertiary)
-                    .accessibilityHidden(true)
+                if showsBullet {
+                    Image(systemName: "circle")
+                        .font(.caption)
+                        .foregroundStyle(skin.resolvedTextTertiary)
+                        .accessibilityHidden(true)
+                }
 
                 Text(task.title)
                     .font(DS.Typography.row(skin: skin))
@@ -136,7 +182,6 @@ struct UnscheduledShelfView: View {
                     .fixedSize()
             }
             .padding(.vertical, DS.Spacing.xxs)
-            .padding(.leading, DS.Spacing.sm)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -166,7 +211,7 @@ struct UnscheduledShelfView: View {
                     .foregroundStyle(skin.accentColor)
             }
             .buttonStyle(.plain)
-            .help("Open the task list")
+            .help("Open the full task list")
 
             if tasks.count > Self.compactRowCap {
                 Text("+\(tasks.count - Self.compactRowCap) more")

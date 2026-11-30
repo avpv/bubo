@@ -48,6 +48,11 @@ final class EventKitSyncCoordinator {
     /// wiring the closure.
     var onEventsUpdated: (([CalendarEvent], Source) -> Void)?
 
+    /// Fired when a live fetch shows that upcoming calendar events were
+    /// removed or retimed OUTSIDE Bubo since the last set the user saw.
+    /// The host turns these into notifications.
+    var onExternalChanges: (([ExternalCalendarChange]) -> Void)?
+
     /// Distinguishes a live sync from a cached load so the orchestrator
     /// can flip its `isUsingCache` flag accordingly. Live sync clears it.
     enum Source { case live, cache }
@@ -100,6 +105,15 @@ final class EventKitSyncCoordinator {
     /// notification scheduler would churn at every 4/12/30/60 s step
     /// after every sync.
     private var lastEmittedEvents: [CalendarEvent]?
+
+    /// Calendar selection the last emitted slice was fetched with. A
+    /// changed selection makes events vanish for a reason the user
+    /// caused — never report those as outside removals.
+    private var lastEmittedCalendarIds: [String]?
+
+    /// Occurrence ids already reported, so a calendar that flaps (an
+    /// event disappears, returns, disappears again) notifies once.
+    private var reportedExternalChangeIds: Set<String> = []
 
     init(
         eventCacheContainer: ModelContainer,
@@ -240,6 +254,61 @@ final class EventKitSyncCoordinator {
         syncNow()
     }
 
+    // MARK: - Push-Connection Self-Heal
+
+    /// A live `calendard` connection announces every database change via
+    /// `EKEventStoreChanged` within seconds. So when a poll-driven fetch
+    /// discovers a CHANGED event set while the push channel has been
+    /// silent for a long stretch, the connection is dead — rebuild it.
+    /// Invisible to the user by design: the fetch that found the diff
+    /// already returned correct data (reads use a fresh store); this
+    /// only restores the live channel so the next edit arrives without
+    /// waiting for the poll timer. A false positive (an event simply
+    /// ended, so the set changed with no push) costs one cheap rebuild.
+    static let pushSilenceThreshold: TimeInterval = 10 * 60
+    /// Floor between two self-heals so a persistent daemon problem can't
+    /// make the app thrash rebuilding its store.
+    static let selfHealCooldown: TimeInterval = 30 * 60
+
+    private var lastSelfHealAt: Date?
+
+    /// `now` is injectable so tests can drive the silence and cooldown
+    /// windows with a simulated clock.
+    func selfHealPushConnectionIfDead(eventsChanged: Bool, now: Date = Date()) {
+        guard eventsChanged else { return }
+        let silence = now.timeIntervalSince(calendarSource.lastPushActivityAt)
+        guard silence > Self.pushSilenceThreshold else { return }
+        if let last = lastSelfHealAt, now.timeIntervalSince(last) < Self.selfHealCooldown {
+            return
+        }
+        lastSelfHealAt = now
+        eventKitSyncLogger.warning("push_connection_dead silence_s=\(Int(silence))")
+        calendarSource.rebuildForSelfHeal(reason: "push_connection_dead")
+        calendarSource.triggerRemoteRefresh()
+    }
+
+    // MARK: - External change detection
+
+    /// Compare what the user last saw with a fresh live fetch and hand
+    /// outside removals / retimes to `onExternalChanges`.
+    private func reportExternalChanges(
+        previous: [CalendarEvent]?,
+        previousCalendarIds: [String]?,
+        current: [CalendarEvent],
+        now: Date = Date()
+    ) {
+        guard let previous, onExternalChanges != nil else { return }
+        // Unknown or different calendar selection → not comparable.
+        guard previousCalendarIds == settings.selectedCalendarIds else { return }
+        let windowEnd = Calendar.current.date(byAdding: .day, value: Self.fetchWindowDays, to: now) ?? now
+        let changes = ExternalCalendarChangeDetector
+            .changes(previous: previous, current: current, now: now, windowEnd: windowEnd)
+            .filter { reportedExternalChangeIds.insert($0.event.id).inserted }
+        guard !changes.isEmpty else { return }
+        eventKitSyncLogger.info("external_changes count=\(changes.count)")
+        onExternalChanges?(changes)
+    }
+
     private func scheduleAppleCalendarRefresh(after delay: Duration = .seconds(1)) {
         pendingAppleRefreshTask?.cancel()
         pendingAppleRefreshTask = Task { @MainActor [weak self] in
@@ -253,6 +322,13 @@ final class EventKitSyncCoordinator {
     /// the past by now) and sync shortly after. No-op before `start()`.
     func handleWake() {
         guard hasStarted else { return }
+        // Sleep is the usual killer of the shared store's connection to
+        // `calendard`: after wake it can stay silent indefinitely. Swap
+        // it for a fresh one up front instead of waiting for the
+        // self-heal to prove it dead.
+        if settings.isCalendarSyncEnabled, calendarSource.hasAccess {
+            calendarSource.rebuildForSelfHeal(reason: "wake_from_sleep")
+        }
         startSyncTimer()
         scheduleAppleCalendarRefresh(after: .seconds(3))
     }
@@ -306,15 +382,25 @@ final class EventKitSyncCoordinator {
         // (iCloud, Google, Exchange, CalDAV). The pull is async — when it
         // lands, `EKEventStoreChanged` fires and the observer in `init`
         // schedules another sync, so late-arriving remote changes reach
-        // us without polling. The store itself is long-lived on purpose:
+        // us without polling. The SHARED store is long-lived on purpose:
         // an earlier revision rebuilt it here on every sync, which tore
         // down the `calendard` IPC connection that delivers those change
         // pushes — external edits (new / deleted events) then simply
         // never arrived until the next timer tick, and often not even
         // then, because the rebuild also aborted the in-flight refresh.
+        // READS, however, go through a throwaway store per fetch
+        // (`AppleCalendarService.freshReadStore`), so a shared store
+        // whose daemon connection silently died can never serve a stale
+        // snapshot — deleted events lingering for days was that failure.
         calendarSource.triggerRemoteRefresh()
 
         let events = fetchAndApplyOverrides()
+
+        // The first emission proves nothing (no baseline); any later
+        // diff that arrived without a push is the dead-connection tell.
+        selfHealPushConnectionIfDead(
+            eventsChanged: lastEmittedEvents != nil && events != lastEmittedEvents
+        )
 
         lastSyncDate = Date()
         isSyncing = false
@@ -322,7 +408,13 @@ final class EventKitSyncCoordinator {
         isStale = false
         hasCompletedLiveSync = true
 
+        reportExternalChanges(
+            previous: lastEmittedEvents,
+            previousCalendarIds: lastEmittedCalendarIds,
+            current: events
+        )
         lastEmittedEvents = events
+        lastEmittedCalendarIds = settings.selectedCalendarIds
         onEventsUpdated?(events, .live)
 
         Task {
@@ -381,9 +473,17 @@ final class EventKitSyncCoordinator {
         let events = fetchAndApplyOverrides()
         guard events != lastEmittedEvents else { return }
 
+        selfHealPushConnectionIfDead(eventsChanged: lastEmittedEvents != nil)
+
         lastSyncDate = Date()
         isStale = false
+        reportExternalChanges(
+            previous: lastEmittedEvents,
+            previousCalendarIds: lastEmittedCalendarIds,
+            current: events
+        )
         lastEmittedEvents = events
+        lastEmittedCalendarIds = settings.selectedCalendarIds
         onEventsUpdated?(events, .live)
 
         Task {
@@ -470,6 +570,21 @@ final class EventKitSyncCoordinator {
         Task { @MainActor [weak self] in
             guard let self = self else { return }
             let cached = await self.eventCache.loadEvents()
+            // The cache is what the user saw before quitting. If the
+            // live fetch already landed, diff the two here — that is
+            // how a cancellation that happened while Bubo was closed
+            // still gets reported at the next launch. (The cache does
+            // not record its calendar selection; the current one is
+            // the best available match.)
+            if !cached.isEmpty, self.hasCompletedLiveSync,
+               self.settings.isCalendarSyncEnabled, self.calendarSource.hasAccess,
+               let live = self.lastEmittedEvents {
+                self.reportExternalChanges(
+                    previous: cached,
+                    previousCalendarIds: self.settings.selectedCalendarIds,
+                    current: live
+                )
+            }
             guard !cached.isEmpty, !self.hasCompletedLiveSync else { return }
             let overlaid = self.applyAllOverrides(to: cached)
             self.isUsingCache = true

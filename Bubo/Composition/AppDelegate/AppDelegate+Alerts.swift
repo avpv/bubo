@@ -169,6 +169,27 @@ extension AppDelegate {
                 }
                 return nil
             default:
+                // Digit keys snooze: 1…n map onto the snooze chips on
+                // screen. Local monitor ONLY — a digit typed into
+                // another app must never snooze a reminder.
+                if nsEvent.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+                   let chars = nsEvent.charactersIgnoringModifiers,
+                   let digit = Int(chars), digit >= 1 {
+                    let remaining = max(Int(event.startDate.timeIntervalSinceNow), 0)
+                    let options = FullScreenAlertView.snoozeOptions(secondsRemaining: remaining)
+                    if digit <= options.count {
+                        let minutes = options[digit - 1]
+                        MainActor.assumeIsolated {
+                            self?.dismissAlert()
+                            NotificationCenter.default.post(
+                                name: .snoozeReminder,
+                                object: nil,
+                                userInfo: ["event": event, "minutes": minutes]
+                            )
+                        }
+                        return nil
+                    }
+                }
                 return nsEvent
             }
         }

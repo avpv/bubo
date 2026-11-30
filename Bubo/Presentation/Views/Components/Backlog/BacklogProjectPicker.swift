@@ -43,6 +43,10 @@ import BuboDomain
 struct BacklogProjectPicker: View {
     @Bindable var settings: ReminderSettings
     let remindersService: AppleRemindersService
+    /// Needed to re-point tasks when a local project is renamed or
+    /// deleted (tasks reference a project by name). nil = the row
+    /// context menu (Rename / Delete) is hidden.
+    var backlogService: BacklogService? = nil
 
     @Environment(\.activeSkin) private var skin
 
@@ -74,6 +78,13 @@ struct BacklogProjectPicker: View {
 
     @State private var creationErrorMessage: String?
 
+    /// Local project being renamed (drives the rename alert) and the
+    /// draft typed into it.
+    @State private var projectBeingRenamed: LocalProject?
+    @State private var renameDraft: String = ""
+    /// Local project awaiting delete confirmation.
+    @State private var projectPendingDelete: LocalProject?
+
     private var ekListsByAccount: [(account: String, lists: [AppleRemindersService.RemindersList])] {
         // Touch the tick so SwiftUI tracks it as a dependency — without
         // this read the `onReceive` for `remindersDataChanged` wouldn't
@@ -104,9 +115,10 @@ struct BacklogProjectPicker: View {
             pillLabel
         }
         .buttonStyle(.plain)
-        .help(activeTitle.map { "Active project: \u{201C}\($0)\u{201D} — tap to switch" }
-              ?? "All tasks across every project — tap to focus on one")
-        .accessibilityLabel(activeTitle.map { "Active project \($0)" } ?? "All tasks")
+        .help(activeTitle.map { "Showing \u{201C}\($0)\u{201D} \u{2014} click to switch project" }
+              ?? "Showing every project \u{2014} click to focus on one")
+        .accessibilityLabel("Project")
+        .accessibilityValue(activeTitle ?? "All Tasks")
         .popover(isPresented: $isPopoverPresented, arrowEdge: .bottom) {
             popoverContent
                 .onAppear {
@@ -117,7 +129,7 @@ struct BacklogProjectPicker: View {
                 }
         }
         .alert(
-            "Couldn't create project",
+            "Couldn\u{2019}t Update Projects",
             isPresented: Binding(
                 get: { creationErrorMessage != nil },
                 set: { if !$0 { creationErrorMessage = nil } }
@@ -169,6 +181,24 @@ struct BacklogProjectPicker: View {
                                 settings.activeProject = .local(project.id)
                                 isPopoverPresented = false
                             }
+                            // Projects could be created but never
+                            // renamed or removed — a typo was forever.
+                            .contextMenu {
+                                if backlogService != nil {
+                                    Button {
+                                        renameDraft = project.name
+                                        projectBeingRenamed = project
+                                    } label: {
+                                        Label("Rename\u{2026}", systemImage: "pencil")
+                                    }
+                                    Divider()
+                                    Button(role: .destructive) {
+                                        projectPendingDelete = project
+                                    } label: {
+                                        Label("Delete\u{2026}", systemImage: "trash")
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -194,12 +224,37 @@ struct BacklogProjectPicker: View {
         }
         .padding(DS.Spacing.md)
         .frame(minWidth: 240, idealWidth: 280, maxWidth: 320)
+        .alert(
+            "Rename Project",
+            isPresented: Binding(
+                get: { projectBeingRenamed != nil },
+                set: { if !$0 { projectBeingRenamed = nil } }
+            )
+        ) {
+            TextField("Project name", text: $renameDraft)
+            Button("Rename") { commitRename() }
+            Button("Cancel", role: .cancel) { projectBeingRenamed = nil }
+        }
+        .confirmationDialog(
+            "Delete \u{201C}\(projectPendingDelete?.name ?? "")\u{201D}?",
+            isPresented: Binding(
+                get: { projectPendingDelete != nil },
+                set: { if !$0 { projectPendingDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete Project", role: .destructive) { commitDelete() }
+            Button("Cancel", role: .cancel) { projectPendingDelete = nil }
+        } message: {
+            Text("Its tasks stay in your list, without a project.")
+        }
         // Esc dismiss — same canonical pattern as `SlotPickerPopover`.
         .background(
             Button("", action: { isPopoverPresented = false })
                 .keyboardShortcut(.cancelAction)
                 .opacity(0)
                 .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
         )
     }
 
@@ -215,12 +270,27 @@ struct BacklogProjectPicker: View {
             Image(systemName: "folder.badge.plus")
                 .font(.footnote)
                 .foregroundStyle(skin.accentColor)
-            TextField("New project name\u{2026}", text: $draftName)
+            TextField("New Project", text: $draftName)
                 .textFieldStyle(.plain)
                 .font(DS.Typography.body(skin: skin))
                 .foregroundStyle(skin.resolvedTextPrimary)
                 .focused($isDraftFocused)
                 .onSubmit(commitInlineCreate)
+            // The field's only commit path was an unannounced Return.
+            // The §6 machine cue appears once there is something to
+            // commit, and doubles as the pointer target.
+            if canCreate {
+                Button(action: commitInlineCreate) {
+                    Text("\u{23CE} Create")
+                        .font(DS.Typography.machineHint)
+                        .foregroundStyle(skin.resolvedTextTertiary)
+                        .fixedSize()
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Create the project and switch to it")
+                .accessibilityLabel("Create project")
+            }
         }
         .padding(.vertical, DS.Spacing.xxs)
     }
@@ -261,6 +331,44 @@ struct BacklogProjectPicker: View {
         isPopoverPresented = false
     }
 
+    // MARK: Rename / delete
+
+    /// Rename the project and carry its tasks along — they point at a
+    /// project by name (`BacklogTask.context`).
+    private func commitRename() {
+        guard let project = projectBeingRenamed else { return }
+        projectBeingRenamed = nil
+        let newName = renameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !newName.isEmpty, newName != project.name else { return }
+        guard let previous = settings.renameLocalProject(id: project.id, to: newName) else {
+            creationErrorMessage = "Another project already uses that name."
+            return
+        }
+        if let backlogService {
+            for task in backlogService.tasks where task.context == previous {
+                var updated = task
+                updated.context = newName
+                backlogService.updateTask(updated)
+            }
+        }
+        Haptics.tap()
+    }
+
+    /// Delete the project; its tasks fall back to «no project».
+    private func commitDelete() {
+        guard let project = projectPendingDelete else { return }
+        projectPendingDelete = nil
+        guard settings.removeLocalProject(id: project.id) != nil else { return }
+        if let backlogService {
+            for task in backlogService.tasks where task.context == project.name {
+                var updated = task
+                updated.context = nil
+                backlogService.updateTask(updated)
+            }
+        }
+        Haptics.tap()
+    }
+
     // MARK: Rows
 
     private var allTasksRow: some View {
@@ -298,7 +406,7 @@ struct BacklogProjectPicker: View {
                 Image(systemName: isSelected ? "checkmark" : icon)
                     .font(.footnote)
                     .foregroundStyle(isSelected ? skin.accentColor : skin.resolvedTextSecondary)
-                    .frame(width: 16)
+                    .frame(width: DS.Size.iconLarge)
                 Text(title)
                     .font(.subheadline)
                     .foregroundStyle(skin.resolvedTextPrimary)
@@ -315,6 +423,8 @@ struct BacklogProjectPicker: View {
             )
         }
         .buttonStyle(.plain)
+        .help(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func isSelected(_ candidate: ActiveProject) -> Bool {

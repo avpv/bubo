@@ -22,14 +22,26 @@ extension MenuBarView {
             },
             edit: { event in resolveEdit(event) },
             delete: { event in handleDelete(event) },
+            // Every delete is undoable from its toast — the row's
+            // one-click delete has no confirmation, so undo IS the
+            // safety net (the detail screen's series delete already had
+            // one; the row's twin silently didn't).
             deleteOccurrence: { event in
-                reminderService.excludeOccurrence(occurrenceId: event.id)
-                screen.toastState.showSuccess("\u{201C}\(event.title)\u{201D} removed", icon: "trash.fill")
+                let occurrenceId = event.id
+                reminderService.excludeOccurrence(occurrenceId: occurrenceId)
+                screen.toastState.showSuccess("\u{201C}\(event.title)\u{201D} deleted", icon: "trash.fill") {
+                    reminderService.restoreOccurrence(occurrenceId: occurrenceId)
+                }
+                notifyScheduleChange()
             },
             deleteSeries: { event in
                 let seriesId = event.seriesId ?? event.id
+                let seriesEvent = reminderService.seriesEvent(for: event) ?? event
                 reminderService.removeLocalEvent(id: seriesId)
-                screen.toastState.showSuccess("All \u{201C}\(event.title)\u{201D} deleted", icon: "trash.fill")
+                screen.toastState.showSuccess("All \u{201C}\(event.title)\u{201D} events deleted", icon: "trash.fill") {
+                    reminderService.addLocalEvent(seriesEvent)
+                }
+                notifyScheduleChange()
             },
             renameLocal: { event, newTitle in
                 // Inline rename: route to `updateLocalEvent` against the
@@ -57,7 +69,10 @@ extension MenuBarView {
                 completed.taskStatus = .done
                 completed.completedAt = Date()
                 reminderService.updateLocalEvent(completed)
-                screen.toastState.showSuccess("Task completed", icon: "checkmark.circle.fill")
+                screen.toastState.showSuccess("Task completed", icon: "checkmark.circle.fill") {
+                    // `event` is the pre-completion snapshot.
+                    reminderService.updateLocalEvent(event)
+                }
             },
             findBetterTime: { event in
                 withAnimation(DS.Animation.quick) {

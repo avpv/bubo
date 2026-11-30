@@ -67,7 +67,9 @@ struct EventDetailView: View {
         let now = context.date
         VStack(spacing: 0) {
             PopoverHeader(
-                title: isLocal ? (event.eventType == .pomodoro ? "Pomodoro" : "Event") : nil,
+                // Every destination names itself — calendar-owned events
+                // used to open under a blank header bar.
+                title: event.eventType == .pomodoro ? "Pomodoro" : "Event",
                 showBack: true,
                 onBack: onBack
             )
@@ -78,6 +80,7 @@ struct EventDetailView: View {
                     HStack(spacing: DS.Spacing.sm) {
                         Text(event.title)
                             .font(.system(.title2, design: skin.resolvedFontDesign, weight: .bold))
+                            .textSelection(.enabled)
                             .accessibilityAddTraits(.isHeader)
 
                         if event.isRecurring {
@@ -143,6 +146,11 @@ struct EventDetailView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        // A finished event has nothing left to time —
+                        // «Ended» is a fact, not a door (§5).
+                        .disabled(event.endDate <= now)
+                        .help(event.endDate <= now ? "This event has ended" : "Open the timer for this event")
+                        .accessibilityHint(event.endDate <= now ? "" : "Opens the timer")
 
                         // Meeting link — prominent Join button
                         if let meetingURL = event.meetingLink, let serviceName = event.meetingServiceName {
@@ -166,13 +174,29 @@ struct EventDetailView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: DS.Size.cornerRadius, style: .continuous))
                             }
                             .buttonStyle(.plain)
+                            .help(meetingURL.absoluteString)
                         }
 
                         // Location
                         if let location = event.location, !location.isEmpty {
-                            Label(location, systemImage: "location.fill")
-                                .font(.subheadline)
-                                .foregroundStyle(skin.resolvedTextSecondary)
+                            // A location that is a web address opens on
+                            // click; anything else stays selectable text.
+                            if let url = Self.webURL(from: location) {
+                                Link(destination: url) {
+                                    Label(location, systemImage: "link")
+                                        .font(.subheadline)
+                                        .lineLimit(2)
+                                        .truncationMode(.middle)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                .foregroundStyle(skinAccent)
+                                .help(location)
+                            } else {
+                                Label(location, systemImage: "location.fill")
+                                    .font(.subheadline)
+                                    .foregroundStyle(skin.resolvedTextSecondary)
+                                    .textSelection(.enabled)
+                            }
                         }
                     }
                     .padding(DS.Spacing.lg)
@@ -231,13 +255,10 @@ struct EventDetailView: View {
                     }
 
                     // Recurrence / Pomodoro info
+                    // (A rule-less Pomodoro used to repeat the word
+                    // «Pomodoro» here — the header already says it, §3.)
                     if let rule = event.recurrenceRule {
                         recurrenceSection(rule)
-                    } else if event.eventType == .pomodoro {
-                        Label("Pomodoro", systemImage: "timer")
-                            .font(.footnote)
-                            .fontWeight(.regular)
-                            .foregroundStyle(skin.resolvedTextTertiary)
                     }
 
                     // Active Reminders (Default + Custom)
@@ -258,6 +279,29 @@ struct EventDetailView: View {
             // hairline is exactly the «empty band renders nothing»
             // failure PRINCIPLES §2 forbids — so the whole band
             // (separator included) exists only when its verbs do.
+            if !isLocal, onEdit != nil {
+                // Calendar-owned events can't be deleted or retimed
+                // here, but their colour, project and reminders can be
+                // set — the detail screen had no path to that editor.
+                SkinSeparator()
+
+                HStack(spacing: DS.Spacing.sm) {
+                    Spacer()
+                    Button {
+                        Haptics.tap()
+                        onEdit?(event)
+                    } label: {
+                        Label("Customize", systemImage: "slider.horizontal.3")
+                    }
+                    .buttonStyle(.action(role: .secondary))
+                    .keyboardShortcut(.defaultAction)
+                    .help("Change this event's color, project, and reminders in Bubo")
+                }
+                .padding(.horizontal, DS.Spacing.lg)
+                .frame(height: DS.Size.actionFooterHeight)
+                .skinBarBackground(skin)
+            }
+
             if isLocal {
                 SkinSeparator()
 
@@ -279,6 +323,7 @@ struct EventDetailView: View {
                         Label("Delete", systemImage: "trash")
                     }
                     .buttonStyle(.action(role: .destructive))
+                    .help(event.isRecurring ? "Delete this event or the whole series" : "Delete this event (you can undo)")
 
                     Button {
                         Haptics.tap()
@@ -286,15 +331,18 @@ struct EventDetailView: View {
                     } label: {
                         Label("Edit", systemImage: "pencil")
                     }
-                    .buttonStyle(.action(role: .primary))
+                    // One accent verb per screen (§1): when a Join
+                    // button leads the card above, Edit steps back.
+                    .buttonStyle(.action(role: hasJoinButton ? .secondary : .primary))
                     .keyboardShortcut(.defaultAction)
+                    .help("Edit this event (\u{21A9})")
                 }
                 .padding(.horizontal, DS.Spacing.lg)
                 .frame(height: DS.Size.actionFooterHeight)
                 .skinBarBackground(skin)
                 // Confirmation only for recurring events (need to choose scope)
                 .confirmationDialog(
-                    "Delete Recurring Event",
+                    "Delete Recurring Event?",
                     isPresented: $showDeleteConfirmation,
                     titleVisibility: .visible
                 ) {
@@ -308,7 +356,7 @@ struct EventDetailView: View {
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("Do you want to delete just this occurrence or all events in the series?")
+                    Text("You can delete only this occurrence, or every event in the series.")
                 }
             }
         }
@@ -317,6 +365,21 @@ struct EventDetailView: View {
     }
 
     // MARK: - Countdown Section
+
+    /// True when the card shows the solid «Join» button.
+    private var hasJoinButton: Bool {
+        event.meetingLink != nil && event.meetingServiceName != nil
+    }
+
+    /// `http(s)` address typed into a location field, if it is one.
+    private static func webURL(from text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.contains(" "),
+              let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else { return nil }
+        return url
+    }
 
     @ViewBuilder
     private func countdownSection(now: Date) -> some View {
@@ -362,12 +425,22 @@ struct EventDetailView: View {
                     .foregroundStyle(skin.resolvedTextTertiary)
 
                 HStack(spacing: DS.Spacing.xs) {
+                    // Leading zero units are noise («0h 0m 42s»): show
+                    // from the largest non-zero unit down.
                     if days > 0 {
                         countdownUnit(value: days, unit: "d")
                     }
-                    countdownUnit(value: hours, unit: "h")
-                    countdownUnit(value: minutes, unit: "m")
-                    countdownUnit(value: seconds, unit: "s")
+                    if days > 0 || hours > 0 {
+                        countdownUnit(value: hours, unit: "h")
+                    }
+                    if days > 0 || hours > 0 || minutes > 0 {
+                        countdownUnit(value: minutes, unit: "m")
+                    }
+                    // Seconds matter in the last hour; on «2d 4h 13m»
+                    // a ticking fourth unit is only motion.
+                    if days == 0 && hours == 0 {
+                        countdownUnit(value: seconds, unit: "s")
+                    }
                 }
             }
 
@@ -558,7 +631,7 @@ struct EventDetailView: View {
                         Image(systemName: "moon.stars.fill")
                             .font(.subheadline)
                             .foregroundStyle(skin.accentColor)
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: DS.Spacing.xxs) {
                             Text("Tip · pair with macOS Focus")
                                 .font(.footnote.weight(.regular))
                                 .foregroundStyle(skin.resolvedTextPrimary)
@@ -622,7 +695,7 @@ struct EventDetailView: View {
 
             HStack(spacing: DS.Spacing.xs) {
                 ForEach(reminders.sorted(), id: \.self) { min in
-                    Text(DS.formatMinutes(min))
+                    Text("\(DS.formatMinutes(min)) before")
                         .font(.footnote)
                         .padding(.horizontal, DS.Spacing.md)
                         .padding(.vertical, DS.Spacing.xs)
