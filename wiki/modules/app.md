@@ -2,7 +2,7 @@
 
 > **Kind:** module
 > **Sources:** Bubo/Composition/App/App.swift, Bubo/Composition/App/AppContainer.swift, Bubo/Composition/AppDelegate/AppDelegate.swift, Bubo/Composition/AppDelegate/AppDelegate+Alerts.swift, Bubo/Composition/AppDelegate/AppDelegate+PinnedTimer.swift, Bubo/Composition/AppDelegate/AppDelegate+QuickCapture.swift, Bubo/Composition/AppDelegate/AppDelegate+JoinRibbon.swift, Bubo/Infrastructure/Bundle/ResourceBundle.swift
-> **Last ingest:** 2026-07-16 (PR #595: menu bar icon no longer follows skin accent colour — `useSkinIcon`/`resolvedIconColor()`/`skinID` removed from `App.swift`; line refs re-based, file now 320 lines)
+> **Last ingest:** 2026-11-30 (PR #610: `BuboApp.init` starts both sync pipelines at launch; other `App.swift` line refs on this page not re-based — file is now 403 lines). Prior: 2026-07-16 (PR #595: menu bar icon no longer follows skin accent colour — `useSkinIcon`/`resolvedIconColor()`/`skinID` removed from `App.swift`; line refs re-based, file now 320 lines)
 > **Related:** [`../architecture/overview.md`](../architecture/overview.md), [`services.md`](services.md), [`../concepts/full-screen-alerts.md`](../concepts/full-screen-alerts.md), [`../concepts/quick-capture.md`](../concepts/quick-capture.md)
 
 ## Files
@@ -22,7 +22,8 @@
 
 `BuboApp` (`App.swift:17`) is a SwiftUI `App` with a single `MenuBarExtra` scene. It:
 
-- holds **seven** container properties as `@State` (`settings`, `reminderService`, `networkMonitor`, `optimizerService`, `agentService`, `remindersSyncService`, `cloudServices`) — the full `AppContainer` is built in `init()` (`App.swift:33`) and its fields are unpacked individually,
+- holds **seven** container properties as `@State` (`settings`, `reminderService`, `networkMonitor`, `optimizerService`, `agentService`, `remindersSyncService`, `cloudServices`) — the full `AppContainer` is built in `init()` (`App.swift:36`) and its fields are unpacked individually,
+- starts both sync pipelines at launch: `init()` calls `updateSettings(container.settings)` + `startSync()` on `reminderService` and `remindersSyncService` (`App.swift:51–54`). Before PR #610 this ran on the popover's first appear, so a login launch fetched nothing (no badge, reminders or full-screen alerts) until the first click. Neither call prompts for permission — both bail out when access is missing. See [`../architecture/event-pipeline.md`](../architecture/event-pipeline.md),
 - renders the owl icon **via Core Graphics** (`drawOwl(in:size:color:)` at `App.swift:44`) plus a thin density bar indicating calendar load (J2, `drawDensityBar` at `App.swift:171`),
 - caches the rendered icon image in a private `MenuBarIconCache` (`App.swift:5`) keyed by `(count, densityBucket)` so repaints only happen when the visible state actually changes — the menu bar icon no longer follows the active skin's accent colour (PR #595): it is always a template image, painted black and left for the system to render appearance-appropriate (white on dark, black on light),
 - maintains the dock-tile badge using `reminderService.badgeCount` (`App.swift:121–122`),
