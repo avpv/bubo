@@ -1,6 +1,6 @@
 cask "bubo" do
-  version "1.11.80"
-  sha256 "270a6128c0715b8a43b059298332dab422959d0adab47cd93ec342d0e6e9a5f0"
+  version "1.11.81"
+  sha256 "26ce14572fe3d87d969677ac0c292e753f157f3618706737a7c77eb43e50af55"
 
   url "https://github.com/avpv/bubo/releases/download/v#{version}/Bubo.dmg"
   name "Bubo"
