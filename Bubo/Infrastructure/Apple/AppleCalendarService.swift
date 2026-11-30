@@ -168,6 +168,17 @@ class AppleCalendarService {
             // for a while before fully removing them from the database.
             guard ek.status != .canceled else { return nil }
 
+            // Skip invitations the user declined. Calendar.app hides
+            // them by default («Show Declined Events» is off), but
+            // EventKit keeps returning them — so a meeting declined
+            // months ago, recurring ones especially, stayed in Bubo's
+            // timeline and kept firing reminders while being invisible
+            // in the calendar itself.
+            if let me = ek.attendees?.first(where: { $0.isCurrentUser }),
+               me.participantStatus == .declined {
+                return nil
+            }
+
             // Explicitly force EventKit to confirm the event still exists in the
             // local database. This catches "ghost" deleted events that EventKit's
             // index still returns when Apple Calendar is closed, even after a sync.

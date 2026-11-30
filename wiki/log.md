@@ -1184,3 +1184,9 @@ Append-only chronological record of wiki operations. Newest at the bottom. See `
 - **Touched:** wiki/concepts/intents.md, wiki/concepts/undo.md
 - **Notes:** `CommandPalette.presetSummary(_:)` adds one sentence per preset (what the run changes, whether existing blocks move), rendered under preset rows and under suggestion rows that have no dry-run preview. `.noEventsToOptimize` in the palette now yields one of three explanations (no room today / plan only rearranges Bubo blocks / no tasks yet) with a matching resolution, replacing the blanket "Add tasks first". Undo follow-up reworded from "Why did you undo?"; applied view shows "+N more" past its three-row cap; customize hint reads "⌥E". `ToastState.readingDuration(for:)` scales duration with text length (2.5–8 s), hover pauses dismissal, text wraps to two lines. Tests: `ToastPacingTests`, `PalettePresetCopyTests`. Not built or run.
 
+## [2026-11-30] ingest | Declined invitations no longer shown
+
+- **Trigger:** branch claude/determined-meitner-wzkz16 (user report: an event absent from the calendar for months still appears in Bubo)
+- **Touched:** wiki/architecture/event-pipeline.md
+- **Notes:** `AppleCalendarService.fetchEvents` drops events the current user declined. This is one candidate cause, not a confirmed diagnosis: the reported event may instead be a Bubo-local recurring event or belong to a calendar hidden in Calendar.app. No unit test: the filter reads `EKParticipant`, which cannot be constructed outside EventKit. Not built or run.
+
