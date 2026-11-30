@@ -149,12 +149,16 @@ extension MenuBarView {
         runAutoDeferIfNeeded()
         scheduleDayRolloverTimerIfNeeded()
 
+        // Every open re-reads the calendar unless a sync landed in the
+        // last few seconds — the periodic timer alone left the list up
+        // to a full sync interval behind what Calendar.app shows.
+        reminderService.syncIfOlder(than: 10)
+
+        // Sync itself starts at launch (`BuboApp.init`), not here: a
+        // popover the user has not opened yet must not mean no events,
+        // no badge and no meeting alerts.
         guard !screen.hasStartedSync else { return }
         screen.hasStartedSync = true
-        reminderService.updateSettings(settings)
-        reminderService.startSync()
-        remindersSyncService.updateSettings(settings)
-        remindersSyncService.startSync()
         if let backlog = optimizerService.backlogService {
             optimizerService.setup(reminderService: reminderService, backlogService: backlog)
         } else {

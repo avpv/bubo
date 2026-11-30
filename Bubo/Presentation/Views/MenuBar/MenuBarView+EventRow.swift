@@ -218,9 +218,20 @@ extension MenuBarView {
     @MainActor
     func runQuickAction(_ request: OptimizationRequest, label: String) async {
         let result = await optimizerService.executeRequest(request, reminderService: reminderService)
-        if case .success = result, !optimizerService.scenarios.isEmpty {
+        // A partial success is still a plan: the GA placed what fits and
+        // dropped the rest. Backlog tasks are droppable, so a backlog
+        // larger than the day's free time always lands here — treating
+        // it as a failure showed «Planned 3 of 7 tasks» while planning
+        // nothing at all.
+        if result.optimizerResult != nil, !optimizerService.scenarios.isEmpty {
             optimizerService.applyScenario(at: 0, to: reminderService)
-            screen.toastState.showSuccess(label, icon: "sparkles") {
+            let message: String
+            if case .partialSuccess(_, let warnings, _) = result, let warning = warnings.first {
+                message = "\(label) \u{00B7} \(warning)"
+            } else {
+                message = label
+            }
+            screen.toastState.showSuccess(message, icon: "sparkles") {
                 optimizerService.undoLast(reminderService: reminderService)
             }
             notifyScheduleChange()

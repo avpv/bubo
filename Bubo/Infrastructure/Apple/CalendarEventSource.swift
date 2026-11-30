@@ -21,6 +21,12 @@ protocol CalendarEventSource: AnyObject {
     /// `EKEventStore.authorizationStatus(for: .event)` in production.
     var hasAccess: Bool { get }
 
+    /// Replace the underlying store after a calendar-access grant. A
+    /// store created before the grant keeps the pre-grant authorization
+    /// and returns empty results. Only for that transition — never on
+    /// the periodic sync path.
+    func rebuildStore()
+
     /// Trigger an async remote refresh from all sources (iCloud, Google,
     /// Exchange, CalDAV). The actual data lands later via
     /// `EKEventStoreChanged`.

@@ -2,7 +2,7 @@
 
 > **Kind:** architecture
 > **Sources:** Bubo/Infrastructure/Apple/, Bubo/Application/Reminders/ReminderService.swift, Bubo/Infrastructure/Apple/EventKitSyncCoordinator.swift, Bubo/Infrastructure/Notifications/NotificationScheduler.swift, Bubo/Composition/AppDelegate/AppDelegate.swift
-> **Last ingest:** 2026-07-18 (rev: added "Staleness watchdog" section — `EventKitSyncCoordinator` now self-heals a dead sync loop and exposes `isStale` for the sync-health UI. Prior rev: added "Sync robustness: long-lived store" section for PR #588 — `EventKitSyncCoordinator.syncNow()` no longer rebuilds the `EKEventStore`)
+> **Last ingest:** 2026-11-30 (rev: added "Sync triggers" section — sync starts at launch, re-runs on popover open and wake, rebuilds the store on an access grant. Prior rev 2026-07-18: "Staleness watchdog" section)
 > **Related:** [`overview.md`](overview.md), [`../concepts/full-screen-alerts.md`](../concepts/full-screen-alerts.md), [`../concepts/notifications-bus.md`](../concepts/notifications-bus.md)
 
 ## End-to-end path
@@ -43,6 +43,21 @@ EventKit events are read-mostly. Bubo offers limited writes (create/edit) when t
 `EventKitSyncCoordinator.syncNow()` (`Infrastructure/Apple/EventKitSyncCoordinator.swift:152`) never rebuilds the shared `EKEventStore`. Rebuilding it on every sync tore down the IPC connection to `calendard` that delivers `EKEventStoreChanged`, so external edits (new/deleted events from iCloud, Google, Exchange) could stop reaching the app. `AppleCalendarService.rebuildStore()` (`Infrastructure/Apple/AppleCalendarService.swift:136`) still exists but is only called from Settings after a TCC authorization grant, when a fresh store is needed to pick up the new access.
 
 Instead of flushing a cache, `fetchAndUpdate()` (`EventKitSyncCoordinator.swift:246`) — the re-fetch driven by the post-sync cascade (`schedulePostSyncRefresh`, `:215`) — compares the freshly fetched `[CalendarEvent]` slice against `lastEmittedEvents` (`:78`) and only calls `onEventsUpdated` when something actually changed, so the 4/12/30/60s cascade doesn't churn the UI.
+
+## Sync triggers
+
+`EventKitSyncCoordinator.syncNow()` is reached from six places:
+
+| Trigger | Where | Notes |
+|---|---|---|
+| App launch | `BuboApp.init` (`Composition/App/App.swift`) calls `ReminderService.startSync()` and `RemindersSyncService.startSync()` | Not tied to the popover: badge, reminders and full-screen alerts work before the first click. `start()` is idempotent (`hasStarted`). |
+| Periodic timer | `startSyncTimer()` | Every `settings.syncIntervalMinutes`. |
+| `EKEventStoreChanged` | observer in `init` → `scheduleAppleCalendarRefresh()` | Debounced 1 s. |
+| Popover open | `MenuBarView.handleAppear` → `ReminderService.syncIfOlder(than: 10)` | Skipped when a sync landed in the last 10 s; always runs when never synced. |
+| Wake from sleep | `NSWorkspace.didWakeNotification` → `handleWake()` | Re-arms the timer, syncs after 3 s. No-op before `start()`. |
+| Watchdog | `watchdogTick(now:)` | See "Staleness watchdog". |
+
+Access grant: `syncNow()` tracks `lastKnownAccess`. On a no-access → access flip it calls `CalendarEventSource.rebuildStore()` once before fetching, because a store created before the grant returns empty results. This covers grants made in System Settings, which bypass the Settings-tab Connect flow that already rebuilt the store.
 
 ## Staleness watchdog
 

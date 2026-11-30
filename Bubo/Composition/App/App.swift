@@ -42,6 +42,16 @@ struct BuboApp: App {
         _agentService = State(wrappedValue: container.agentService)
         _remindersSyncService = State(wrappedValue: container.remindersSyncService)
         _cloudServices = State(wrappedValue: container.cloudServices)
+
+        // Start both sync pipelines at launch. They used to start on
+        // the popover's first appear, so after a login launch nothing
+        // was fetched — no badge, no reminders, no full-screen alerts —
+        // until the user clicked the menu-bar icon. Neither call
+        // prompts for permission: both bail out when access is missing.
+        container.reminderService.updateSettings(container.settings)
+        container.reminderService.startSync()
+        container.remindersSyncService.updateSettings(container.settings)
+        container.remindersSyncService.startSync()
     }
 
     private func drawOwl(in ctx: CGContext, size s: CGFloat, color: CGColor) {
