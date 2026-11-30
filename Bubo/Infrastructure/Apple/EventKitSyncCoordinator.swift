@@ -48,6 +48,11 @@ final class EventKitSyncCoordinator {
     /// wiring the closure.
     var onEventsUpdated: (([CalendarEvent], Source) -> Void)?
 
+    /// Fired when a live fetch shows that upcoming calendar events were
+    /// removed or retimed OUTSIDE Bubo since the last set the user saw.
+    /// The host turns these into notifications.
+    var onExternalChanges: (([ExternalCalendarChange]) -> Void)?
+
     /// Distinguishes a live sync from a cached load so the orchestrator
     /// can flip its `isUsingCache` flag accordingly. Live sync clears it.
     enum Source { case live, cache }
@@ -100,6 +105,15 @@ final class EventKitSyncCoordinator {
     /// notification scheduler would churn at every 4/12/30/60 s step
     /// after every sync.
     private var lastEmittedEvents: [CalendarEvent]?
+
+    /// Calendar selection the last emitted slice was fetched with. A
+    /// changed selection makes events vanish for a reason the user
+    /// caused — never report those as outside removals.
+    private var lastEmittedCalendarIds: [String]?
+
+    /// Occurrence ids already reported, so a calendar that flaps (an
+    /// event disappears, returns, disappears again) notifies once.
+    private var reportedExternalChangeIds: Set<String> = []
 
     init(
         eventCacheContainer: ModelContainer,
@@ -273,6 +287,28 @@ final class EventKitSyncCoordinator {
         calendarSource.triggerRemoteRefresh()
     }
 
+    // MARK: - External change detection
+
+    /// Compare what the user last saw with a fresh live fetch and hand
+    /// outside removals / retimes to `onExternalChanges`.
+    private func reportExternalChanges(
+        previous: [CalendarEvent]?,
+        previousCalendarIds: [String]?,
+        current: [CalendarEvent],
+        now: Date = Date()
+    ) {
+        guard let previous, onExternalChanges != nil else { return }
+        // Unknown or different calendar selection → not comparable.
+        guard previousCalendarIds == settings.selectedCalendarIds else { return }
+        let windowEnd = Calendar.current.date(byAdding: .day, value: Self.fetchWindowDays, to: now) ?? now
+        let changes = ExternalCalendarChangeDetector
+            .changes(previous: previous, current: current, now: now, windowEnd: windowEnd)
+            .filter { reportedExternalChangeIds.insert($0.event.id).inserted }
+        guard !changes.isEmpty else { return }
+        eventKitSyncLogger.info("external_changes count=\(changes.count)")
+        onExternalChanges?(changes)
+    }
+
     private func scheduleAppleCalendarRefresh(after delay: Duration = .seconds(1)) {
         pendingAppleRefreshTask?.cancel()
         pendingAppleRefreshTask = Task { @MainActor [weak self] in
@@ -372,7 +408,13 @@ final class EventKitSyncCoordinator {
         isStale = false
         hasCompletedLiveSync = true
 
+        reportExternalChanges(
+            previous: lastEmittedEvents,
+            previousCalendarIds: lastEmittedCalendarIds,
+            current: events
+        )
         lastEmittedEvents = events
+        lastEmittedCalendarIds = settings.selectedCalendarIds
         onEventsUpdated?(events, .live)
 
         Task {
@@ -435,7 +477,13 @@ final class EventKitSyncCoordinator {
 
         lastSyncDate = Date()
         isStale = false
+        reportExternalChanges(
+            previous: lastEmittedEvents,
+            previousCalendarIds: lastEmittedCalendarIds,
+            current: events
+        )
         lastEmittedEvents = events
+        lastEmittedCalendarIds = settings.selectedCalendarIds
         onEventsUpdated?(events, .live)
 
         Task {
@@ -522,6 +570,21 @@ final class EventKitSyncCoordinator {
         Task { @MainActor [weak self] in
             guard let self = self else { return }
             let cached = await self.eventCache.loadEvents()
+            // The cache is what the user saw before quitting. If the
+            // live fetch already landed, diff the two here — that is
+            // how a cancellation that happened while Bubo was closed
+            // still gets reported at the next launch. (The cache does
+            // not record its calendar selection; the current one is
+            // the best available match.)
+            if !cached.isEmpty, self.hasCompletedLiveSync,
+               self.settings.isCalendarSyncEnabled, self.calendarSource.hasAccess,
+               let live = self.lastEmittedEvents {
+                self.reportExternalChanges(
+                    previous: cached,
+                    previousCalendarIds: self.settings.selectedCalendarIds,
+                    current: live
+                )
+            }
             guard !cached.isEmpty, !self.hasCompletedLiveSync else { return }
             let overlaid = self.applyAllOverrides(to: cached)
             self.isUsingCache = true

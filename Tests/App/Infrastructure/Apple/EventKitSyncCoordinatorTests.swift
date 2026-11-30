@@ -354,6 +354,48 @@ final class EventKitSyncCoordinatorTests: XCTestCase {
         coordinator.stop()
     }
 
+    // MARK: - External changes
+
+    func testEventRemovedOutsideBuboIsReportedOnce() throws {
+        let kept = event(id: "apple_kept_1", startsIn: 7200)
+        let cancelled = event(id: "apple_cancelled_1", startsIn: 3600)
+        let (coordinator, fake) = try makeCoordinator(seededEvents: [kept, cancelled])
+        coordinator.onEventsUpdated = { _, _ in }
+        var reported: [ExternalCalendarChange] = []
+        coordinator.onExternalChanges = { reported += $0 }
+
+        // Baseline — the first fetch has nothing to compare against.
+        coordinator.syncNow()
+        XCTAssertTrue(reported.isEmpty)
+
+        // The organizer cancels one meeting.
+        fake.upcomingEvents.removeAll { $0.id == cancelled.id }
+        coordinator.syncNow()
+        XCTAssertEqual(reported.map(\.event.id), [cancelled.id])
+
+        // Further syncs do not repeat it.
+        coordinator.syncNow()
+        XCTAssertEqual(reported.count, 1)
+    }
+
+    func testChangingTheCalendarSelectionIsNotARemoval() throws {
+        let settings = ReminderSettings()
+        let a = event(id: "apple_a_1", startsIn: 3600)
+        let b = event(id: "apple_b_1", startsIn: 7200)
+        let (coordinator, fake) = try makeCoordinator(settings: settings, seededEvents: [a, b])
+        coordinator.onEventsUpdated = { _, _ in }
+        var reported: [ExternalCalendarChange] = []
+        coordinator.onExternalChanges = { reported += $0 }
+
+        coordinator.syncNow()
+        // The user unticks a calendar: its events vanish by their own
+        // choice — never a «removed from calendar» notification.
+        settings.selectedCalendarIds = ["only-this-one"]
+        fake.upcomingEvents.removeAll { $0.id == b.id }
+        coordinator.syncNow()
+        XCTAssertTrue(reported.isEmpty)
+    }
+
     // MARK: - Stop
 
     func testStopInvalidatesTimer() throws {

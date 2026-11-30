@@ -200,6 +200,12 @@ class ReminderService {
             self.scheduler.pruneFiredReminders(keepingEventIds: Set(events.map { $0.id }))
             self.scheduler.schedule(events)
         }
+        // An event cancelled or retimed in the calendar by someone else
+        // — say so right away instead of letting the row silently
+        // vanish from the timeline.
+        self.syncCoordinator.onExternalChanges = { [weak self] changes in
+            self?.scheduler.notifyExternalChanges(changes)
+        }
 
         loadLocalEvents()
         loadLocalRemindersOverrides()

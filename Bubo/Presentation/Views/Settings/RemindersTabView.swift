@@ -83,6 +83,14 @@ struct RemindersTabView: View {
                     Text("How a reminder appears when it fires.")
                 }
             }
+
+            Section {
+                Toggle("Notify when an event is removed or rescheduled", isOn: $settings.notifyOnCalendarChanges)
+            } header: {
+                Text("Calendar Changes")
+            } footer: {
+                Text("Bubo tells you when an upcoming event disappears from your calendar or moves to another time \u{2014} for example when the organizer cancels it.")
+            }
         }
         .formStyle(.grouped)
     }
