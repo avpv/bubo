@@ -27,7 +27,7 @@ Verified by grepping `Notification.Name(` and `NotificationCenter.default.post` 
 | `CloudKitSyncMonitor.didFinishImport` | `Infrastructure/Cloud/CloudKitSyncMonitor.swift:32` | `CloudKitSyncMonitor` | `UpsertReconciler`, settings UI |
 | `CloudSyncService.didReceiveRemoteChange` | `Infrastructure/Cloud/CloudSyncService.swift:44` (forwards `DomainCloudSync.didReceiveRemoteChange`) | `CloudSyncService` (KVS merge) | Settings UI |
 | `RemindersSyncService.didImportTasks` | `Application/Reminders/RemindersSyncService.swift:60` | `RemindersSyncService` | UI, backlog refresh |
-| `NotificationScheduler.showFullScreenAlert` | `Infrastructure/Notifications/NotificationScheduler.swift:361` | `NotificationScheduler` (per-event timer fires, posted at `:333`) | `AppDelegate` (`AppDelegate.swift:61`) presents `FullScreenAlertView` |
+| `NotificationScheduler.showFullScreenAlert` | `Infrastructure/Notifications/NotificationScheduler.swift:442` | `NotificationScheduler` (per-event timer fires, posted at `:399`) | `AppDelegate` (`AppDelegate.swift:61`) presents `FullScreenAlertView` |
 | `.snoozeReminder` | `AppDelegate.swift:174` | `FullScreenAlertView` / `AppDelegate` | `NotificationScheduler` (re-arm) |
 | `.pinTimerWindow` | `AppDelegate.swift:175` | `TimerScreenView` | `AppDelegate` |
 | `.unpinTimerWindow` | `AppDelegate.swift:176` | `TimerScreenView` | `AppDelegate` |

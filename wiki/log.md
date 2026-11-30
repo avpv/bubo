@@ -1201,3 +1201,9 @@ Append-only chronological record of wiki operations. Newest at the bottom. See `
 - **Trigger:** branch claude/determined-meitner-wzkz16 (user report: new calendar events do not appear)
 - **Touched:** wiki/architecture/event-pipeline.md
 - **Notes:** `AppleCalendarService.fetchEvents` treats a `selectedCalendarIds` list with no surviving calendar as "all calendars". Candidate cause only; root cause of the report is not confirmed. Not built or run.
+
+## [2026-11-30] ingest | PR #614 — UX pass, Sync button, calendar-change notifications
+
+- **Trigger:** PR #614 (465509878658)
+- **Touched:** wiki/architecture/event-pipeline.md, wiki/concepts/full-screen-alerts.md, wiki/modules/services.md, wiki/modules/tests.md, wiki/modules/app.md, wiki/concepts/agent-service.md, wiki/concepts/notifications-bus.md
+- **Notes:** Partial ingest — the work list was 13 pages (cap is 10), so the PR is a draft. Covered the non-UI changes: fresh-store reads and push-connection self-heal in `AppleCalendarService` / `EventKitSyncCoordinator`, the Sync button (`CalendarAppRefresher`, `ReminderService.syncFromServers()`), external-change notifications (`ExternalCalendarChangeDetector`, `notifyOnCalendarChanges`), digit-key snooze on the full-screen alert; corrected event-pipeline's "rebuildStore only after a TCC grant" claim and stale line refs. Not ingested, need human review: menu-bar-popover.md (footer Sync button, undoable occurrence delete via `restoreOccurrence`), intents.md (CommandPalette, +305 lines of source), quick-capture.md, join-ribbon.md, undo.md, pomodoro.md (TimerScreenView), layered-structure.md, views.md (line counts and rows for ~60 restyled view files), plus `ReminderSettings.renameLocalProject` / `removeLocalProject`, which no page covers. notifications-bus.md got a citation patch only (Last ingest not bumped). File totals in tests.md remain un-recounted (page says 67, tree has 72).

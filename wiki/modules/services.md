@@ -2,7 +2,7 @@
 
 > **Kind:** module
 > **Sources:** Bubo/Application/, Bubo/Infrastructure/Apple/, Bubo/Infrastructure/Cloud/, Bubo/Infrastructure/Notifications/, Bubo/Infrastructure/Persistence/, Bubo/Infrastructure/Bundle/, Bubo/Presentation/Coordinators/, Sources/Domain/
-> **Last ingest:** 2026-07-15 (rev: PR #590 — `OptimizerService` row documents the new per-day working-hours overrides (`DayWorkingHours`, `workingHoursOverrides`, `workingHours(on:)`, `setWorkingHours(on:start:end:)`); prior rev: `Infrastructure/System/` section retired — files now live in `Security/`, `Network/`, `Cache/`, `Bundle/` (four peers); line refs resynced for `BacklogService` (`:11`), `EventCache` (`:9`), `ResourceBundle.safeModule` (`:6`), `AutoDeferService` (`:41`), `BacklogLogic` (`:14`), `EnergyCheckInService` (`:12`), `PomodoroHistoryService` (`:33`), `RecurrenceEngine` (`:15`), `RecurrenceExpander` (`:6`); added `BacklogLogic+ShadowSlots.swift` row)
+> **Last ingest:** 2026-11-30 (PR #614: Apple table gains `CalendarAppRefresher` and `ExternalCalendarChangeDetector`; rows for `AppleCalendarService`, `CalendarEventSource`, `EventKitSyncCoordinator`, `NotificationScheduler` updated). Prior: 2026-07-15 (rev: PR #590 — `OptimizerService` row documents the new per-day working-hours overrides (`DayWorkingHours`, `workingHoursOverrides`, `workingHours(on:)`, `setWorkingHours(on:start:end:)`); prior rev: `Infrastructure/System/` section retired — files now live in `Security/`, `Network/`, `Cache/`, `Bundle/` (four peers); line refs resynced for `BacklogService` (`:11`), `EventCache` (`:9`), `ResourceBundle.safeModule` (`:6`), `AutoDeferService` (`:41`), `BacklogLogic` (`:14`), `EnergyCheckInService` (`:12`), `PomodoroHistoryService` (`:33`), `RecurrenceEngine` (`:15`), `RecurrenceExpander` (`:6`); added `BacklogLogic+ShadowSlots.swift` row)
 > **Related:** [`../architecture/overview.md`](../architecture/overview.md), [`../architecture/event-pipeline.md`](../architecture/event-pipeline.md), [`../concepts/notifications-bus.md`](../concepts/notifications-bus.md), [`optimizer.md`](optimizer.md), [`../concepts/cloudkit-sync.md`](../concepts/cloudkit-sync.md)
 
 ## Layout
@@ -52,12 +52,14 @@ Note: there is no `Infrastructure/Reminders/` anymore. The former contents were 
 
 | File | Type+line | Role |
 |---|---|---|
-| `AppleCalendarService.swift` | `class AppleCalendarService` (`:13`) | EventKit calendar access via a shared `EKEventStore`. Observes external changes. Posts `calendarDataChanged` and `authorizationDidChange` |
+| `AppleCalendarService.swift` | `class AppleCalendarService` (`:14`) | EventKit calendar access. The shared `EKEventStore` carries change pushes and writes; reads go through a per-call `freshReadStore()` (`:81`) and remote-refresh requests through a separate short-lived `refreshStore`. Tracks `lastPushActivityAt` (`:48`). Posts `calendarDataChanged` and `authorizationDidChange` |
+| `CalendarAppRefresher.swift` | `final class CalendarAppRefresher` (`:22`) | Singleton behind the Sync button: asks Calendar.app to «reload calendars» via `osascript`, launching it hidden if needed. See [`../architecture/event-pipeline.md`](../architecture/event-pipeline.md) |
+| `ExternalCalendarChangeDetector.swift` | `enum ExternalCalendarChange` (`:12`), `enum ExternalCalendarChangeDetector` (`:28`) | Pure diff of two fetches into `.removed` / `.moved` changes for upcoming calendar-owned events |
 | `AppleRemindersService.swift` | `@MainActor @Observable final class AppleRemindersService` (`:15`) | Read/write access to Apple Reminders via EventKit; **reuses the shared `EKEventStore`**. Posts `remindersDataChanged` and `authorizationDidChange`. 423 L of authorization + list / fetch / write / schedule-update / mutate; the EKReminder↔BacklogTask conversion helpers moved to `AppleRemindersService+Convert.swift` on 2026-05-13 |
 | `AppleRemindersService+Convert.swift` | `@MainActor extension AppleRemindersService` (`:18`) | Pure conversion helpers extracted 2026-05-13 (274 L): `toBacklogTask(_:defaultDuration:)`, priority mapping (`appleRemindersPriority(from:)` ↔ `buboPriority(fromAppleReminders:)`), `dueDateComponents(from:)`, notes / URL / subtasks / tags codec (`composeNotes`, `extractURL`, `extractAttachments` + private `parseTagsLine` / `parseChecklistLine` + the three sentinel constants). No instance-state access |
-| `CalendarEventSource.swift` | `protocol CalendarEventSource` (`:18`) | Test-seam abstraction over `AppleCalendarService` |
-| `EventKitSyncCoordinator.swift` | `@MainActor @Observable final class EventKitSyncCoordinator` (`:24`) | Owns EventKit sync timer + post-sync cascade + in-flight refresh task + disk-cache write-back. Driven by `ReminderService` |
-| `FakeCalendarEventSource.swift` | `final class FakeCalendarEventSource` (`:14`) | Test/preview double with invocation recording |
+| `CalendarEventSource.swift` | `protocol CalendarEventSource` (`:19`) | Test-seam abstraction over `AppleCalendarService`. Includes `lastPushActivityAt` (`:41`) and `rebuildForSelfHeal(reason:)` (`:46`) |
+| `EventKitSyncCoordinator.swift` | `@MainActor @Observable final class EventKitSyncCoordinator` (`:24`) | Owns EventKit sync timer + post-sync cascade + in-flight refresh task + disk-cache write-back, plus push-connection self-heal (`:277`) and external-change reporting via `onExternalChanges` (`:54`). Driven by `ReminderService` |
+| `FakeCalendarEventSource.swift` | `final class FakeCalendarEventSource` (`:15`) | Test/preview double with invocation recording |
 | `RemindersEventSource.swift` | `@MainActor protocol RemindersEventSource` (`:24`) | Test-seam abstraction over `AppleRemindersService` |
 | `FakeRemindersEventSource.swift` | `@MainActor final class FakeRemindersEventSource` (`:10`) | Test double with invocation recording and a local task store |
 
@@ -80,7 +82,7 @@ All store classes are `@MainActor final class`. All store protocols in `Stores.s
 
 | File | Type+line | Role |
 |---|---|---|
-| `NotificationScheduler.swift` | `@MainActor @Observable final class NotificationScheduler` (`:21`) | Owns timer-based reminder firing — per-event `Timer` invalidation + `UNUserNotificationCenter` delivery. Posts `.showFullScreenAlert` (`:332`) when a meeting alert fires |
+| `NotificationScheduler.swift` | `@MainActor @Observable final class NotificationScheduler` (`:21`) | Owns timer-based reminder firing — per-event `Timer` invalidation + `UNUserNotificationCenter` delivery. Posts `.showFullScreenAlert` (`:399`) when a meeting alert fires. `notifyExternalChanges(_:)` (`:308`) posts «Event removed from calendar» / «Event rescheduled» notifications |
 
 `EventKitSyncCoordinator.swift` was relocated to `Infrastructure/Apple/` — see the Apple section above for the row, since it is EventKit code and belongs next to `AppleCalendarService` and `AppleRemindersService`.
 

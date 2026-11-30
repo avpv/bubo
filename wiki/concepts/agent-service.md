@@ -18,7 +18,7 @@ back-compat.
 | Request model | `model: "deepseek-chat"` (`AgentService.swift:132`) |
 | Request body | OpenAI-compatible function-calling (`AgentService.swift:130–141`) |
 | Keychain key | `"anthropic-api-key"` (`AgentService.swift:66`) — historical identifier; renaming would lose existing-install secrets |
-| User-facing error | "Add your DeepSeek API key in Settings → AI Assistant" (`AgentError.swift:16`) |
+| User-facing error | "Add your DeepSeek API key in Settings → Assistant" (`AgentError.swift:16`) |
 | Proxy backend | `DEEPSEEK_API_KEY` env var, `https://api.deepseek.com/chat/completions` (`proxy/src/index.ts`) |
 
 ## What
