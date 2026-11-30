@@ -2,7 +2,7 @@
 
 > **Kind:** concept
 > **Sources:** Bubo/Application/Intents/, Bubo/Application/Learning/IntentLearner.swift, Bubo/Presentation/Views/CommandPalette/CommandPalette.swift, Bubo/Presentation/Views/CommandPalette/CommandPalette+PowerMode.swift, Bubo/Presentation/Views/CommandPalette/CommandPalette+Status.swift, Bubo/Presentation/Views/CommandPalette/CommandPalette+Actions.swift
-> **Last ingest:** 2026-05-14 (rev: line refs into `IntentCompiler.swift` bumped by +2 (`execute` `:37`, `@MainActor` `:22`/struct `:23`, deps block `:25–33`, requestId `:45`); various +1 drifts fixed; `IntentLearner.swift` row repathed — it lives in `Bubo/Application/Learning/`, not `Optimizer/Learning/`)
+> **Last ingest:** 2026-11-30 (rev: added "Palette copy" section. Earlier revisions: see log)
 > **Related:** [`agent-service.md`](agent-service.md), [`fitness-objectives.md`](fitness-objectives.md), [`genetic-algorithm.md`](genetic-algorithm.md)
 
 ## What
@@ -68,3 +68,8 @@ The intent system **replaces** an earlier "recipe" system (`ScheduleIntent.swift
 ## NL bridge
 
 `LLMIntentBridge.swift` is the in-app side; the actual LLM call goes through `AgentService` (a DeepSeek client) — see [`agent-service.md`](agent-service.md).
+
+## Palette copy
+
+`CommandPalette.presetSummary(_:)` (`Bubo/Presentation/Views/CommandPalette/CommandPalette.swift`) maps each catalogue preset name to one sentence describing what a run changes. It is keyed by display name like `presetIcon(_:)`; `PalettePresetCopyTests` fails when a preset in `IntentPresets.all` has no summary. The planner moves only backlog tasks and events created in Bubo; Apple Calendar events are fixed inputs (`IntentCompiler.execute`, `calendarFixed`), and the palette's `.noEventsToOptimize` messages say so.
+

@@ -74,7 +74,41 @@ extension CommandPalette {
                         }
                     }
                 case .noEventsToOptimize:
-                    phase = .failed(message: "Add tasks first", resolutions: [])
+                    // Say why nothing happened. «Add tasks first» was
+                    // wrong whenever the backlog had tasks but the preset
+                    // only rearranges existing blocks — and never told
+                    // the user that Apple Calendar events are fixed.
+                    let hasTasks = !(optimizerService.backlogService?.schedulable.isEmpty ?? true)
+                    let usesBacklog = working.intents.contains { intent in
+                        switch intent {
+                        case .includeBacklog, .includeBacklogTasks, .findSlotsForBacklog: return true
+                        default: return false
+                        }
+                    }
+                    if hasTasks, usesBacklog {
+                        // Tasks exist and the plan wanted them, so the
+                        // day simply has no room left.
+                        phase = .failed(
+                            message: "No free time left today for your tasks.",
+                            resolutions: [ActionableResolution(
+                                title: "Plan tomorrow instead",
+                                modifier: OptimizationRequest(.horizon(.tomorrow))
+                            )]
+                        )
+                    } else if hasTasks {
+                        phase = .failed(
+                            message: "Nothing to rearrange. This plan only moves blocks created in Bubo \u{2014} Apple Calendar events stay where they are.",
+                            resolutions: [ActionableResolution(
+                                title: "Include backlog tasks",
+                                modifier: OptimizationRequest(.includeBacklog)
+                            )]
+                        )
+                    } else {
+                        phase = .failed(
+                            message: "Nothing to plan yet. Add a task first \u{2014} Apple Calendar events stay where they are.",
+                            resolutions: []
+                        )
+                    }
                 case .infeasible(let reason, _, let resolutions):
                     phase = .failed(message: reason, resolutions: resolutions)
                 }

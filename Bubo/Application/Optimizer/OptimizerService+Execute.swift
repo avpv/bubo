@@ -68,7 +68,7 @@ extension OptimizerService {
             error = warnings.first
 
         case .noEventsToOptimize:
-            error = "No events to optimize"
+            error = "Nothing to plan \u{2014} add a task first"
 
         case .infeasible(let reason, _, _):
             error = reason

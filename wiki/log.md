@@ -1178,3 +1178,9 @@ Append-only chronological record of wiki operations. Newest at the bottom. See `
 - **Touched:** wiki/concepts/undo.md, wiki/concepts/design-principles.md, wiki/modules/services.md, wiki/modules/views.md, wiki/modules/optimizer.md, wiki/architecture/layered-structure.md, wiki/index.md
 - **Notes:** Deleted files whose types had zero references outside their own file: `InlineTimePicker`, `SegmentedPillPicker`, `DurationPicker`, `ContextualActionRow`, `PopoverShell`, `UndoService`, `SlotPreviewCache` (plus its `SlotPreviewCacheTests`), `BuboOptimizer+SpecializedPlanning`. `undo.md` rewritten around `ToastState`, which is what call sites actually use. Reference check was a word-level grep, not a compiler run. Left in place: unreferenced individual functions and small types (`ThemeColorPreview`, `HourRange`, `Port`, `ObjectiveVector`, `DS.PopoverShadow`), and optimizer code referenced only from tests.
 
+## [2026-11-30] ingest | Planner palette explains itself; toast pacing
+
+- **Trigger:** branch claude/determined-meitner-wzkz16 (user report: the optimizers are inconvenient and unclear)
+- **Touched:** wiki/concepts/intents.md, wiki/concepts/undo.md
+- **Notes:** `CommandPalette.presetSummary(_:)` adds one sentence per preset (what the run changes, whether existing blocks move), rendered under preset rows and under suggestion rows that have no dry-run preview. `.noEventsToOptimize` in the palette now yields one of three explanations (no room today / plan only rearranges Bubo blocks / no tasks yet) with a matching resolution, replacing the blanket "Add tasks first". Undo follow-up reworded from "Why did you undo?"; applied view shows "+N more" past its three-row cap; customize hint reads "⌥E". `ToastState.readingDuration(for:)` scales duration with text length (2.5–8 s), hover pauses dismissal, text wraps to two lines. Tests: `ToastPacingTests`, `PalettePresetCopyTests`. Not built or run.
+

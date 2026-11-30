@@ -429,7 +429,7 @@ struct CommandPalette: View {
                 hint("↑↓", "select")
             }
             if !showPowerMode {
-                hint("⌥", "customize")
+                hint("⌥E", "customize")
             }
             Spacer()
             Button { onDismiss() } label: {
@@ -702,6 +702,41 @@ struct CommandPalette: View {
         }
     }
 
+    /// One plain sentence per preset: what the run will change. Keyed
+    /// by display name like `presetIcon` — presentation copy, so it
+    /// lives here rather than in `IntentPresets`. Every sentence says
+    /// whether existing blocks move, because that is the question the
+    /// preset names leave open. «Your blocks» = tasks and events
+    /// created in Bubo; Apple Calendar events are never moved.
+    static func presetSummary(_ name: String?) -> String? {
+        let name = name ?? ""
+        if name.hasPrefix("Find focus") { return "Adds one focus block in a free slot. Nothing else moves." }
+        if name.hasPrefix("Late start") { return "Moves your blocks so nothing starts before this hour." }
+        if name.hasPrefix("Short day") { return "Moves your blocks so nothing runs past this hour." }
+        switch name {
+        case "Organize day":
+            return "Rearranges today\u{2019}s blocks and fits in backlog tasks."
+        case "Plan week":
+            return "Spreads backlog tasks over the next 7 days."
+        case "Schedule tasks":
+            return "Puts backlog tasks into today\u{2019}s free slots. Nothing else moves."
+        case IntentPresets.Name.pomodoroSession:
+            return "Adds a work-and-break session in a free slot."
+        case IntentPresets.Name.focusBurst:
+            return "Packs up to 4 related tasks into one Pomodoro session."
+        case "Deadline mode":
+            return "Reorders today\u{2019}s blocks so deadline work comes first."
+        case "Batch meetings":
+            return "Groups today\u{2019}s meetings created in Bubo back to back."
+        case "Buffer between meetings":
+            return "Leaves a break after each hour of today\u{2019}s blocks."
+        case "Low energy day":
+            return "Lighter day: a break every 45 min, lunch kept free."
+        default:
+            return nil
+        }
+    }
+
     // MARK: - Plan-today presets
 
     /// Six curated, outcome-named recipes — one per planner category
@@ -741,9 +776,22 @@ struct CommandPalette: View {
                     .font(DS.Typography.body(skin: skin))
                     .foregroundStyle(skin.accentColor)
                     .frame(width: 18)
-                Text(label)
-                    .font(.subheadline.weight(.regular))
-                    .foregroundStyle(skin.resolvedTextPrimary)
+                // Name + what it will do. A preset runs and applies on
+                // one click, so the row has to say what changes before
+                // the click — «Deadline mode» alone told the user
+                // nothing about what would move.
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(label)
+                        .font(.subheadline.weight(.regular))
+                        .foregroundStyle(skin.resolvedTextPrimary)
+                    if let summary = Self.presetSummary(request.name) {
+                        Text(summary)
+                            .font(DS.Typography.caption(skin: skin))
+                            .foregroundStyle(skin.resolvedTextSecondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 Spacer(minLength: 0)
             }
             .padding(.vertical, DS.Spacing.xs)
@@ -751,6 +799,7 @@ struct CommandPalette: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(Self.presetSummary(request.name) ?? label)
     }
 
     // MARK: - Suggestion Row
@@ -775,6 +824,14 @@ struct CommandPalette: View {
                             .font(.footnote)
                             .foregroundStyle(skin.accentColor.opacity(DS.Opacity.loudOverlay))
                             .lineLimit(1)
+                    } else if let summary = Self.presetSummary(item.request.name) {
+                        // No concrete preview — say in words what the
+                        // run will change instead of leaving a bare name.
+                        Text(summary)
+                            .font(DS.Typography.caption(skin: skin))
+                            .foregroundStyle(skin.resolvedTextSecondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
