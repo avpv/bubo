@@ -1201,3 +1201,9 @@ Append-only chronological record of wiki operations. Newest at the bottom. See `
 - **Trigger:** branch claude/determined-meitner-wzkz16 (user report: new calendar events do not appear)
 - **Touched:** wiki/architecture/event-pipeline.md
 - **Notes:** `AppleCalendarService.fetchEvents` treats a `selectedCalendarIds` list with no surviving calendar as "all calendars". Candidate cause only; root cause of the report is not confirmed. Not built or run.
+
+## [2026-11-30] ingest | PR #612 — post-merge citation re-base for toast, palette, Apple calendar
+
+- **Trigger:** PR #612 (08d3bc66aa95)
+- **Touched:** wiki/concepts/undo.md, wiki/modules/views.md, wiki/modules/services.md
+- **Notes:** The PR carried its own ingest (event-pipeline, intents, undo, deleted-file cleanup), verified against merged source; this pass only re-bases citations it left stale: `ToastView.swift` line refs in undo.md (`:59` → `:88`, `:52` → `:81`, `show` at `:45`) and views.md (`ToastOverlay` `:69` → `:98`), `CommandPalette.swift` LOC 788 → 876 in views.md, `AppleCalendarService` class line `:13` → `:14` in services.md. Not edited: the `.noEventsToOptimize` message string change (no page quotes it). Drift for a human: tests.md still says 67 test files; `find Tests -name '*.swift' | wc -l` gives 71 (net zero from this PR, older drift).

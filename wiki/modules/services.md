@@ -52,7 +52,7 @@ Note: there is no `Infrastructure/Reminders/` anymore. The former contents were 
 
 | File | Type+line | Role |
 |---|---|---|
-| `AppleCalendarService.swift` | `class AppleCalendarService` (`:13`) | EventKit calendar access via a shared `EKEventStore`. Observes external changes. Posts `calendarDataChanged` and `authorizationDidChange` |
+| `AppleCalendarService.swift` | `class AppleCalendarService` (`:14`) | EventKit calendar access via a shared `EKEventStore`. Observes external changes. Posts `calendarDataChanged` and `authorizationDidChange` |
 | `AppleRemindersService.swift` | `@MainActor @Observable final class AppleRemindersService` (`:15`) | Read/write access to Apple Reminders via EventKit; **reuses the shared `EKEventStore`**. Posts `remindersDataChanged` and `authorizationDidChange`. 423 L of authorization + list / fetch / write / schedule-update / mutate; the EKReminder↔BacklogTask conversion helpers moved to `AppleRemindersService+Convert.swift` on 2026-05-13 |
 | `AppleRemindersService+Convert.swift` | `@MainActor extension AppleRemindersService` (`:18`) | Pure conversion helpers extracted 2026-05-13 (274 L): `toBacklogTask(_:defaultDuration:)`, priority mapping (`appleRemindersPriority(from:)` ↔ `buboPriority(fromAppleReminders:)`), `dueDateComponents(from:)`, notes / URL / subtasks / tags codec (`composeNotes`, `extractURL`, `extractAttachments` + private `parseTagsLine` / `parseChecklistLine` + the three sentinel constants). No instance-state access |
 | `CalendarEventSource.swift` | `protocol CalendarEventSource` (`:18`) | Test-seam abstraction over `AppleCalendarService` |
