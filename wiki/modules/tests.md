@@ -2,7 +2,7 @@
 
 > **Kind:** module
 > **Sources:** Tests/, Package.swift
-> **Last ingest:** 2026-05-14 (re-verified — 67 test files, layout `Domain/`+`Optimizer/`+`App/`+`Integration/`+`Support/` matches source; SPM target dependencies `Bubo` / `BuboDomain` / `BuboOptimizer` unchanged)
+> **Last ingest:** 2026-11-30 (PR #614: `ExternalCalendarChangeDetectorTests` added, `EventKitSyncCoordinatorTests` gains self-heal cases; file totals on this page not re-counted). Prior: 2026-05-14 (re-verified — 67 test files, layout `Domain/`+`Optimizer/`+`App/`+`Integration/`+`Support/` matches source; SPM target dependencies `Bubo` / `BuboDomain` / `BuboOptimizer` unchanged)
 > **Related:** [`optimizer.md`](optimizer.md), [`services.md`](services.md), [`viewmodels.md`](viewmodels.md), [`../architecture/layered-structure.md`](../architecture/layered-structure.md)
 
 ## Target
@@ -32,7 +32,7 @@ Tests/
 │   ├── Application/                # ReminderService, RemindersSync, Pomodoro {Phase, PhaseAlerts, History, Integration}
 │   │   └── Intents/                # Intent, IntentGraph, BacklogTaskCohesion, PomodoroConfigResolver, QuickActionRanker, SuggestionEngine
 │   ├── Infrastructure/
-│   │   ├── Apple/                  # AppleRemindersService, EventKitSyncCoordinator
+│   │   ├── Apple/                  # AppleRemindersService, EventKitSyncCoordinator, ExternalCalendarChangeDetector
 │   │   ├── Cloud/                  # CloudServicesCoordinator, CloudSyncMerge
 │   │   ├── Notifications/          # NotificationScheduler
 │   │   └── Persistence/            # BacklogTaskStore, UpsertReconciler
@@ -68,8 +68,8 @@ Tests/
 ### Backlog (5, split across `Domain/` + `App/Application/Intents/` + `App/Presentation/` + `App/Infrastructure/Persistence/`)
 `BacklogTests` (`Domain/`), `BacklogImprovementsTests` (`Domain/`), `BacklogLayoutStateTests` (`App/Presentation/Views/Components/Common/`), `BacklogTaskCohesionTests` (`App/Application/Intents/`), `BacklogTaskStoreTests` (`App/Infrastructure/Persistence/`)
 
-### Apple Calendar / Reminders / scheduler (5, under `App/Infrastructure/` + `App/Application/`)
-`AppleRemindersServiceTests` (`App/Infrastructure/Apple/`), `EventKitSyncCoordinatorTests` (`App/Infrastructure/Apple/`), `NotificationSchedulerTests` (`App/Infrastructure/Notifications/`), `ReminderServiceTests` (`App/Application/`), `RemindersSyncServiceTests` (`App/Application/`)
+### Apple Calendar / Reminders / scheduler (6, under `App/Infrastructure/` + `App/Application/`)
+`AppleRemindersServiceTests` (`App/Infrastructure/Apple/`), `EventKitSyncCoordinatorTests` (`App/Infrastructure/Apple/`; includes push-connection self-heal cases driven through `FakeCalendarEventSource.lastPushActivityAt` and the injectable `now`), `ExternalCalendarChangeDetectorTests` (`App/Infrastructure/Apple/`; removal, retime, wipeout guard, window edge, local events ignored), `NotificationSchedulerTests` (`App/Infrastructure/Notifications/`), `ReminderServiceTests` (`App/Application/`), `RemindersSyncServiceTests` (`App/Application/`)
 
 ### Cloud sync (3, under `App/Infrastructure/Cloud/` + `App/Presentation/`)
 `CloudServicesCoordinatorTests`, `CloudSyncMergeTests`, `CloudSyncStatusSectionViewModelTests` (`App/Presentation/Views/Settings/`)

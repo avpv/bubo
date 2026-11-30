@@ -2,7 +2,7 @@
 
 > **Kind:** module
 > **Sources:** Bubo/Composition/App/App.swift, Bubo/Composition/App/AppContainer.swift, Bubo/Composition/AppDelegate/AppDelegate.swift, Bubo/Composition/AppDelegate/AppDelegate+Alerts.swift, Bubo/Composition/AppDelegate/AppDelegate+PinnedTimer.swift, Bubo/Composition/AppDelegate/AppDelegate+QuickCapture.swift, Bubo/Composition/AppDelegate/AppDelegate+JoinRibbon.swift, Bubo/Infrastructure/Bundle/ResourceBundle.swift
-> **Last ingest:** 2026-11-30 (PR #610: `BuboApp.init` starts both sync pipelines at launch; other `App.swift` line refs on this page not re-based — file is now 403 lines). Prior: 2026-07-16 (PR #595: menu bar icon no longer follows skin accent colour — `useSkinIcon`/`resolvedIconColor()`/`skinID` removed from `App.swift`; line refs re-based, file now 320 lines)
+> **Last ingest:** 2026-11-30 (PR #614: `AppDelegate+Alerts.swift` row — digit-key snooze, 233 lines. PR #610: `BuboApp.init` starts both sync pipelines at launch; other `App.swift` line refs on this page not re-based — file is now 403 lines). Prior: 2026-07-16 (PR #595: menu bar icon no longer follows skin accent colour — `useSkinIcon`/`resolvedIconColor()`/`skinID` removed from `App.swift`; line refs re-based, file now 320 lines)
 > **Related:** [`../architecture/overview.md`](../architecture/overview.md), [`services.md`](services.md), [`../concepts/full-screen-alerts.md`](../concepts/full-screen-alerts.md), [`../concepts/quick-capture.md`](../concepts/quick-capture.md)
 
 ## Files
@@ -12,7 +12,7 @@
 | `Composition/App/App.swift` | 320 | `BuboApp: App` (`@main` at `:16`, struct at `:17`) | `MenuBarExtra` scene, Core-Graphics owl-icon rendering with `MenuBarIconCache`, badge count, `.environment(...)` wiring |
 | `Composition/App/AppContainer.swift` | 217 | `@MainActor struct AppContainer` (`:19–20`) | Composition root — builds all services and SwiftData containers once at launch |
 | `Composition/AppDelegate/AppDelegate.swift` | 189 | `class AppDelegate: NSObject, NSApplicationDelegate` (`@MainActor` at `:27`, class at `:28`) | Imports, stored properties, lifecycle (`applicationDidFinishLaunching` / `applicationWillTerminate`), `NSWindowDelegate` conformance, `Notification.Name` constants |
-| `Composition/AppDelegate/AppDelegate+Alerts.swift` | 212 | `extension AppDelegate` | Full-screen alert window + `pendingAlerts` queue helpers (`enqueueAlert`, `tearDownAlertWindow`, `showNextPendingAlert`, `dismissAlert`, `showAlert`) |
+| `Composition/AppDelegate/AppDelegate+Alerts.swift` | 233 | `extension AppDelegate` | Full-screen alert window + `pendingAlerts` queue helpers (`enqueueAlert`, `tearDownAlertWindow`, `showNextPendingAlert`, `dismissAlert`, `showAlert`). The alert's local key monitor also maps digit keys to snooze chips (`:172–191`) |
 | `Composition/AppDelegate/AppDelegate+PinnedTimer.swift` | 86 | `extension AppDelegate` | Floating pinned-timer panel (`showPinnedTimer`, `dismissPinnedTimer`) |
 | `Composition/AppDelegate/AppDelegate+QuickCapture.swift` | 225 | `extension AppDelegate` | J5 global hotkey + capture panel (`installQuickCaptureHotkey`, `toggleQuickCapture`, `presentQuickCapture`, `dismissQuickCapture`, `tryOpenMenuBarPopover`) |
 | `Composition/AppDelegate/AppDelegate+JoinRibbon.swift` | 117 | `extension AppDelegate` | J1 post-join ribbon (`presentJoinRibbon`, `dismissJoinRibbon`) |
