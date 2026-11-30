@@ -43,6 +43,7 @@ struct AppContainer {
     let backlogService: BacklogService
     let optimizerService: OptimizerService
     let remindersSyncService: RemindersSyncService
+    let calDAVVerifier: CalDAVVerificationService
 
     // MARK: - Construction
 
@@ -87,6 +88,11 @@ struct AppContainer {
             backlogContainer: backlogContainer,
             cloudServices: cloudServices
         )
+
+        // Arm the CalDAV server-check timer for production only —
+        // `build(...)` stays a pure wiring step so tests don't spin up
+        // timers. No-op unless the user set the check up.
+        container.calDAVVerifier.start()
 
         let durationMs = Int(Date().timeIntervalSince(startedAt) * 1000)
         appContainerLogger.info("container_build_completed duration_ms=\(durationMs)")
@@ -134,6 +140,19 @@ struct AppContainer {
             backlogService: backlogService
         )
 
+        // Server-truth check (opt-in, Settings → Calendars). Local facts
+        // come from EventKit; results flow into `ReminderService`'s
+        // visible-slice filter. The persisted set is seeded right away
+        // so a cold start filters before the first check completes.
+        let calDAVVerifier = CalDAVVerificationService()
+        calDAVVerifier.externalEventKeysProvider = { from, to in
+            AppleCalendarService.shared.externalEventSyncKeys(from: from, to: to)
+        }
+        calDAVVerifier.onGhostKeysChanged = { [weak reminderService] keys in
+            reminderService?.applyServerGhostKeys(keys)
+        }
+        reminderService.applyServerGhostKeys(calDAVVerifier.ghostKeys, notify: false)
+
         return AppContainer(
             settings: settings,
             networkMonitor: networkMonitor,
@@ -142,7 +161,8 @@ struct AppContainer {
             reminderService: reminderService,
             backlogService: backlogService,
             optimizerService: optimizerService,
-            remindersSyncService: remindersSyncService
+            remindersSyncService: remindersSyncService,
+            calDAVVerifier: calDAVVerifier
         )
     }
 

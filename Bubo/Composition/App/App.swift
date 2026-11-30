@@ -26,6 +26,7 @@ struct BuboApp: App {
     @State private var optimizerService: OptimizerService
     @State private var agentService: AgentService
     @State private var remindersSyncService: RemindersSyncService
+    @State private var calDAVVerifier: CalDAVVerificationService
     @State private var cloudServices: CloudServicesCoordinator
 
     /// Source-compat shim. The preference key lives on `AppContainer`
@@ -41,6 +42,7 @@ struct BuboApp: App {
         _optimizerService = State(wrappedValue: container.optimizerService)
         _agentService = State(wrappedValue: container.agentService)
         _remindersSyncService = State(wrappedValue: container.remindersSyncService)
+        _calDAVVerifier = State(wrappedValue: container.calDAVVerifier)
         _cloudServices = State(wrappedValue: container.cloudServices)
 
         // Start both sync pipelines at launch. They used to start on
@@ -387,6 +389,7 @@ struct BuboApp: App {
                 .environment(agentService)
                 .environment(remindersSyncService)
                 .environment(cloudServices)
+                .environment(calDAVVerifier)
                 // PRINCIPLES §8: thread the user's active skin into the
                 // settings window so every label and form input renders
                 // in the same SF Rounded + skin body weight as the

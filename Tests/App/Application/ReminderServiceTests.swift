@@ -251,4 +251,39 @@ final class ReminderServiceTests: XCTestCase {
         )
         XCTAssertEqual(service.badgeCount, 0)
     }
+    // MARK: - Server ghost keys (CalDAV check)
+
+    func testApplyServerGhostKeysHidesAndSurvivesResync() throws {
+        let ghost = event(id: "apple_ghost_1")
+        let live = event(id: "apple_live_1", startsIn: 7200)
+        let fake = FakeCalendarEventSource(upcomingEvents: [ghost, live])
+        let service = try makeServiceWithCalendarSource(fake)
+
+        service.syncNow()
+        XCTAssertEqual(service.upcomingEvents.count, 2)
+
+        service.applyServerGhostKeys(["apple_ghost_1"])
+        XCTAssertEqual(service.upcomingEvents.map(\.id), ["apple_live_1"])
+
+        // EventKit keeps serving the ghost — the filter must hold.
+        service.syncNow()
+        XCTAssertEqual(service.upcomingEvents.map(\.id), ["apple_live_1"])
+    }
+
+    func testShrinkingServerGhostKeysRestoresViaResync() throws {
+        let ghost = event(id: "apple_ghost_1")
+        let fake = FakeCalendarEventSource(upcomingEvents: [ghost])
+        let service = try makeServiceWithCalendarSource(fake)
+
+        service.syncNow()
+        service.applyServerGhostKeys(["apple_ghost_1"])
+        XCTAssertTrue(service.upcomingEvents.isEmpty)
+
+        // The event is back on the server (or the check was switched
+        // off): clearing the set brings it back without waiting for the
+        // next timer tick.
+        service.applyServerGhostKeys([])
+        XCTAssertEqual(service.upcomingEvents.map(\.id), ["apple_ghost_1"])
+    }
+
 }
