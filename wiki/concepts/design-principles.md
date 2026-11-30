@@ -13,7 +13,7 @@ Numbered for cross-reference in PR comments. *(TODO: unverified — `docs/design
 2. **Density is respect** — utility UI should be compact, with sensible min hit targets.
 3. **Microtypography** — curved quotes, em/en dashes, non-breaking spaces in copy.
 4. **Modality** — inline by default. Dialogs only for branching destructive choices.
-5. **Undo over confirmation** — for reversible actions, prefer a toast with undo over a confirm dialog. Implemented via `UndoService`.
+5. **Undo over confirmation** — for reversible actions, prefer a toast with undo over a confirm dialog. Implemented via `ToastState` undo closures, see [`undo.md`](undo.md).
 6. **Motion conveys relationship** — animations explain causality; respect Reduce Motion.
 7. **Semantic colour is meaning** — red / orange / green / yellow have fixed meanings (destructive, warning, success, attention). Skins must not override.
 8. **Typography** — SF Rounded is the family. Body weight is the tuning knob.
@@ -25,7 +25,7 @@ Numbered for cross-reference in PR comments. *(TODO: unverified — `docs/design
 
 - `Presentation/Views/DesignSystem/` — the `DS` namespace (sizes, spacing, fonts, animations) is the canonical source for tokens. Magic numbers in feature views are a smell.
 - `Presentation/Views/Skins/BuboSkin.swift` — the only path through which skin-themable mood properties reach views.
-- `Application/Undo/UndoService.swift` — implements principle 5.
+- `Presentation/Views/Components/Banner/ToastView.swift` — implements principle 5 (`ToastMessage.onUndo`).
 - `Presentation/Views/Components/Banner/ToastView.swift` — the canonical undo surface.
 
 ## Linting note

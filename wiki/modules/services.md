@@ -18,7 +18,6 @@ Application/                    # one subfolder per bounded context as of 2026-0
                                 #   Reminders/ ReminderService.swift + RemindersSyncService.swift + +Writeback
                                 #   Pomodoro/ PomodoroHistoryService.swift
                                 #   Energy/  EnergyCheckInService.swift
-                                #   Undo/    UndoService.swift
 Infrastructure/
 ├── Apple/                      # EventKit + Reminders wrappers, protocol-based sources,
 │   │                           #   plus EventKitSyncCoordinator (timer/cascade owner)
@@ -34,7 +33,7 @@ Infrastructure/
 Domain/                         # 4 pure-namespace services migrated here: BacklogLogic,
                                 # RecurrenceEngine, RecurrenceExpander, TimelineSlotRanker
 Presentation/Coordinators/      # 3 UI-state coordinators: BacklogInteractionCoordinator,
-                                # QuickCaptureBridge, SlotPreviewCache
+                                # QuickCaptureBridge
 ```
 
 Note: there is no `Infrastructure/Reminders/` anymore. The former contents were split by concern: `NotificationScheduler` (local user notifications + full-screen alert bridge) lives in `Infrastructure/Notifications/`, and `EventKitSyncCoordinator` (EventKit sync timer + cascade) joined the rest of the EventKit code in `Infrastructure/Apple/`. The Apple-Reminders bridge service (`RemindersSyncService.swift`) still lives in `Application/Reminders/`.
@@ -117,9 +116,7 @@ All store classes are `@MainActor final class`. All store protocols in `Stores.s
 | `Presentation/State/QuickCaptureBridge.swift` | Presentation | `QuickCaptureBridge` (`:17`) | Single-pass in-process buffer for ⇧↩ quick-capture prefill from `AppDelegate` to `MenuBarView`. Write-once / consume-once semantics |
 | `Domain/Recurrence/RecurrenceEngine.swift` | Domain | `enum RecurrenceEngine` (`:15`) | Derives next occurrence date for a recurring `BacklogTask` from its free-form `recurrenceTag` via case-insensitive keyword matching |
 | `Domain/Recurrence/RecurrenceExpander.swift` | Domain | `enum RecurrenceExpander` (`:6`) | Expands recurring `CalendarEvent`s into occurrences within a window. Full RFC 5545 frequency support. Exclusion lists + per-frequency safety limits |
-| `Presentation/State/SlotPreviewCache.swift` | Presentation | `SlotPreviewCache` (`:15`) | Memoizes "where would a task of duration D land?" — keyed on duration + events fingerprint. Invalidates on calendar mutation. Imports `Observation` (not `SwiftUI`) so the service layer stays UI-framework-free |
 | `Domain/Calendar/TimelineSlotRanker.swift` | Domain | `enum TimelineSlotRanker` (`:16`) | **Pure.** Scores and ranks backlog tasks for a timeline slot by five dimensions: urgency, fit, context-match, period preference, recency |
-| `Application/Undo/UndoService.swift` | Application | `@MainActor @Observable UndoService` (`:13`) | Centralized undo. `push(label, duration: 5, undo:)` shows a toast for N seconds; executes closure on undo or auto-dismiss. See [`../concepts/undo.md`](../concepts/undo.md) |
 
 ## Conventions
 

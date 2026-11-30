@@ -1171,3 +1171,10 @@ Append-only chronological record of wiki operations. Newest at the bottom. See `
 - **Trigger:** branch claude/determined-meitner-wzkz16 (user report: events do not update, optimizers do not work)
 - **Touched:** wiki/architecture/event-pipeline.md
 - **Notes:** Sync start moved from `MenuBarView.handleAppear` to `BuboApp.init`; `EventKitSyncCoordinator` gains idempotent `start()`, `syncIfOlder(than:)` (popover open), `handleWake()` and a one-shot `rebuildStore()` on an access grant (`CalendarEventSource` protocol + fake gain `rebuildStore`). `MenuBarView.runQuickAction` and `TriggerEngine.executeSubgraph` now apply `.partialSuccess` results instead of only `.success` — backlog tasks are droppable, so "Schedule backlog" on a full day previously reported "Planned N of M" and applied nothing. Not verified by build or test run: no Swift toolchain in the authoring environment. Other pages citing the touched files (services, views, intents, menu-bar-popover) not re-synced.
+
+## [2026-11-30] refactor | Removed eight unreferenced source files
+
+- **Trigger:** branch claude/determined-meitner-wzkz16 (human request: delete legacy code)
+- **Touched:** wiki/concepts/undo.md, wiki/concepts/design-principles.md, wiki/modules/services.md, wiki/modules/views.md, wiki/modules/optimizer.md, wiki/architecture/layered-structure.md, wiki/index.md
+- **Notes:** Deleted files whose types had zero references outside their own file: `InlineTimePicker`, `SegmentedPillPicker`, `DurationPicker`, `ContextualActionRow`, `PopoverShell`, `UndoService`, `SlotPreviewCache` (plus its `SlotPreviewCacheTests`), `BuboOptimizer+SpecializedPlanning`. `undo.md` rewritten around `ToastState`, which is what call sites actually use. Reference check was a word-level grep, not a compiler run. Left in place: unreferenced individual functions and small types (`ThemeColorPreview`, `HourRange`, `Port`, `ObjectiveVector`, `DS.PopoverShadow`), and optimizer code referenced only from tests.
+

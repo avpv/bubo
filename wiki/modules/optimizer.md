@@ -18,7 +18,7 @@ Optimizer/
 ├── Anchors/           # AnchorSeeder, AnchorSource (split out of root)
 ├── Constraints/       # Hard constraints + conflict graph + caches
 ├── Orchestrator/      # BuboOptimizer facade + +Diagnostics / +Feedback / +Learning /
-│                      # +SpecializedPlanning / +Aliases / +Reoptimization / +Training extensions
+│                      # +Aliases / +Reoptimization / +Training extensions
 │                      # (771-line core + 6 sibling files after 2026-05-12 split).
 │                      # Renamed from `Core/` on 2026-05-12 to disambiguate from GeneticAlgorithm/.
 ├── Fitness/           # Multi-objective fitness, NSGA-III, surrogate

@@ -1,55 +1,35 @@
 # Undo
 
 > **Kind:** concept
-> **Sources:** Bubo/Application/Undo/UndoService.swift, Bubo/Presentation/Views/Components/Banner/ToastView.swift
-> **Last ingest:** 2026-05-14 (rev: re-verified `UndoService.swift` line refs — `lastAction` `:16`, `isShowingToast` `:19`, `dismissTask` `:21`, `push` `:24`, `performUndo` `:42`, `dismiss` `:49`, `UndoAction` `:57`. No drift.)
+> **Sources:** Bubo/Presentation/Views/Components/Banner/ToastView.swift, Bubo/Application/Optimizer/OptimizerService.swift
+> **Last ingest:** 2026-11-30 (rev: rewritten — `UndoService` was never wired to any call site and was deleted; undo runs through `ToastState`)
 > **Related:** [`design-principles.md`](design-principles.md), [`../modules/views.md`](../modules/views.md), [`../modules/services.md`](../modules/services.md)
 
 ## What
 
-Per PRINCIPLES §5 ("Undo over confirmation"), Bubo replaces "Are you sure?" dialogs with instant action + an undo toast. `UndoService` is the registry the toast reads from.
-
-The header comment in `UndoService.swift:3–10` cites Birman's design principles as the source. The toast comment in `ToastView.swift:88` also references HIG undo guidance.
+Per PRINCIPLES §5 ("Undo over confirmation"), Bubo replaces "Are you sure?" dialogs with instant action plus an undo toast. There is no central undo registry: each call site passes its own inverse closure to the toast.
 
 ## Shape
 
-`UndoService` (`Bubo/Application/Undo/UndoService.swift`) is `@MainActor @Observable`. Surface:
-
 | Symbol | Where | Role |
 |---|---|---|
-| `lastAction: UndoAction?` | `UndoService.swift:16` | The most recent undoable action — drives the toast |
-| `isShowingToast: Bool` | `UndoService.swift:19` | Toast visibility |
-| `push(_ label:, duration: 5, undo: () -> Void)` | `UndoService.swift:24` | Register an action and show the toast |
-| `performUndo()` | `UndoService.swift:42` | Run the closure and dismiss |
-| `dismiss()` | `UndoService.swift:49` | Hide without undoing |
-| `struct UndoAction { label, undo }` | `UndoService.swift:57` | Value type stored on the stack |
+| `ToastMessage.onUndo: (() -> Void)?` | `Presentation/Views/Components/Banner/ToastView.swift:10` | When non-nil the toast renders an Undo button |
+| `ToastState.showSuccess(_:icon:onUndo:)` | `ToastView.swift:59` | Entry point used by call sites |
+| `ToastState.show(_:duration:)` | `ToastView.swift:35` | Undo toasts stay at least 6 s (`:39`) |
+| `ToastState.dismiss()` | `ToastView.swift:52` | Hide without undoing |
 
-A single `dismissTask: Task<Void, Never>?` (`UndoService.swift:21`) auto-dismisses the toast after `duration` seconds; pushing a new action cancels the prior dismiss timer.
+`MenuBarScreenModel.toastState` is the instance the popover uses; `ToastOverlay` renders it.
 
-## How to use it
+## Optimizer undo
 
-Any destructive or hard-to-undo UI action should push an undo entry instead of opening a confirm dialog. Pattern:
-
-```swift
-backlogService.complete(task)
-undoService.push("Completed \"\(task.title)\"") {
-    backlogService.uncomplete(task)
-}
-```
-
-Five seconds is the default toast duration; pass `duration:` for actions that warrant longer (typically bulk operations).
-
-## Toast surface
-
-`Presentation/Views/Components/ToastView.swift` is the canonical surface — it renders the undo button when its `UndoAction` is non-nil (`ToastView.swift:9`) and lengthens the auto-dismiss for undo toasts (`:38`). Other toast varieties (status, info) reuse the same component without the undo affordance.
+Applied schedules are reverted by `OptimizerService.undoLast(reminderService:)`, which replays `lastSnapshot` through `rollbackApplied(_:reminderService:)` (`Application/Optimizer/OptimizerService.swift`). Callers such as `MenuBarView.runQuickAction` pass it as the toast's `onUndo`.
 
 ## Limits
 
-- Stack depth is **one**. `push` overwrites `lastAction` — multi-step undo is not a feature. Repeated pushes lose the previous closure (the toast cancels its own dismiss timer, then the new label appears).
-- Undo closures run on `MainActor` synchronously. Don't perform network I/O inside; queue work instead.
-- The closure is retained until dismiss; capture only what you need to invert the action — large captures will keep state alive five seconds longer than necessary.
+- Depth is one: a new toast replaces the previous one and drops its closure.
+- The closure runs synchronously on the main actor.
 
 ## Cross-references
 
 - PRINCIPLES §5: prefer undo over confirmation for reversible destructive actions.
-- Confirm dialogs are still appropriate for **branching** destructive choices (PRINCIPLES §4: Modality).
+- Confirm dialogs remain for branching destructive choices (PRINCIPLES §4).
