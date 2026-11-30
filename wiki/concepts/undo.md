@@ -14,9 +14,9 @@ Per PRINCIPLES §5 ("Undo over confirmation"), Bubo replaces "Are you sure?" dia
 | Symbol | Where | Role |
 |---|---|---|
 | `ToastMessage.onUndo: (() -> Void)?` | `Presentation/Views/Components/Banner/ToastView.swift:10` | When non-nil the toast renders an Undo button |
-| `ToastState.showSuccess(_:icon:onUndo:)` | `ToastView.swift:59` | Entry point used by call sites |
-| `ToastState.show(_:duration:)` | `ToastView.swift` | Duration defaults to `readingDuration(for:)` (2.5–8 s by text length); undo toasts stay at least 6 s; hovering the toast pauses dismissal (`pauseDismiss` / `resumeDismiss`) |
-| `ToastState.dismiss()` | `ToastView.swift:52` | Hide without undoing |
+| `ToastState.showSuccess(_:icon:onUndo:)` | `ToastView.swift:88` | Entry point used by call sites |
+| `ToastState.show(_:duration:)` | `ToastView.swift:45` | Duration defaults to `readingDuration(for:)` (2.5–8 s by text length); undo toasts stay at least 6 s; hovering the toast pauses dismissal (`pauseDismiss` / `resumeDismiss`) |
+| `ToastState.dismiss()` | `ToastView.swift:81` | Hide without undoing |
 
 `MenuBarScreenModel.toastState` is the instance the popover uses; `ToastOverlay` renders it.
 
