@@ -260,4 +260,57 @@ final class EventKitSyncCoordinatorTests: XCTestCase {
         // locks in that stop() is callable and doesn't crash. Paired
         // with deinit cleanup.
     }
+
+    // MARK: - Access grant
+
+    func testFirstSyncAfterAccessGrantRebuildsStoreBeforeFetching() throws {
+        let (coordinator, fake) = try makeCoordinator(
+            hasAccess: false,
+            seededEvents: [event(id: "a", startsIn: 600)]
+        )
+        var captured: [CalendarEvent]?
+        coordinator.onEventsUpdated = { events, _ in captured = events }
+
+        coordinator.syncNow()
+        XCTAssertTrue(fake.invocations.isEmpty, "no EventKit calls without access")
+
+        // Granted outside the in-app Connect flow (System Settings).
+        fake.hasAccess = true
+        coordinator.syncNow()
+
+        XCTAssertEqual(fake.invocations.first, .rebuildStore, "pre-grant store must be replaced first")
+        XCTAssertEqual(captured?.map(\.id), ["a"])
+
+        // Steady state: no further rebuilds on the periodic path.
+        coordinator.syncNow()
+        XCTAssertEqual(fake.invocations.filter { $0 == .rebuildStore }.count, 1)
+    }
+
+    func testSyncWithAccessFromLaunchNeverRebuildsStore() throws {
+        let (coordinator, fake) = try makeCoordinator()
+        coordinator.syncNow()
+        coordinator.syncNow()
+        XCTAssertFalse(fake.invocations.contains(.rebuildStore))
+    }
+
+    // MARK: - Popover-open refresh
+
+    func testSyncIfOlderSkipsFreshAndRefreshesOld() throws {
+        let (coordinator, fake) = try makeCoordinator()
+        coordinator.syncNow()
+        let callsAfterFirstSync = fake.invocations.count
+
+        coordinator.syncIfOlder(than: 10)
+        XCTAssertEqual(fake.invocations.count, callsAfterFirstSync, "fresh sync is not repeated")
+
+        coordinator.syncIfOlder(than: 10, now: Date().addingTimeInterval(60))
+        XCTAssertGreaterThan(fake.invocations.count, callsAfterFirstSync, "old sync is refreshed")
+    }
+
+    func testSyncIfOlderAlwaysRunsWhenNeverSynced() throws {
+        let (coordinator, fake) = try makeCoordinator()
+        coordinator.syncIfOlder(than: 10)
+        XCTAssertNotNil(coordinator.lastSyncDate)
+        XCTAssertFalse(fake.invocations.isEmpty)
+    }
 }

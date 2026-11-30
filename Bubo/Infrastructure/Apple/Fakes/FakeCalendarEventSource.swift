@@ -15,6 +15,7 @@ import BuboDomain
 final class FakeCalendarEventSource: CalendarEventSource {
     enum Invocation: Equatable {
         case triggerRemoteRefresh
+        case rebuildStore
         case fetchEvents(from: Date, to: Date, onlyCalendarIds: [String])
         case createEvent(id: String, calendarId: String?)
         case shiftEventTime(id: String, byMinutes: Int)
@@ -40,6 +41,10 @@ final class FakeCalendarEventSource: CalendarEventSource {
     }
 
     // MARK: - Conformance
+
+    func rebuildStore() {
+        invocations.append(.rebuildStore)
+    }
 
     func triggerRemoteRefresh() {
         invocations.append(.triggerRemoteRefresh)

@@ -209,7 +209,9 @@ final class TriggerEngine {
 
         var autoApplied = false
         if shouldAutoApply {
-            if case .success = result, !optimizerService.scenarios.isEmpty {
+            // Partial success (some droppable tasks left out) is still
+            // a valid plan — apply it, same as the one-tap quick actions.
+            if result.optimizerResult != nil, !optimizerService.scenarios.isEmpty {
                 optimizerService.applyScenario(at: 0, to: reminderService)
                 autoApplied = true
             }

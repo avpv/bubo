@@ -280,6 +280,12 @@ class ReminderService {
 
     func syncNow() { syncCoordinator.syncNow() }
 
+    /// Sync unless the last successful sync is younger than `maxAge`
+    /// seconds. The popover calls this on every open.
+    func syncIfOlder(than maxAge: TimeInterval) {
+        syncCoordinator.syncIfOlder(than: maxAge)
+    }
+
     // MARK: - Local Events
 
     func addCalendarEvent(_ event: CalendarEvent, calendarId: String? = nil) {

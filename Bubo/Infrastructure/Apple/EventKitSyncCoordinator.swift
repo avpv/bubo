@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftData
 import os
@@ -74,6 +75,20 @@ final class EventKitSyncCoordinator {
     private nonisolated(unsafe) var pendingPostSyncTask: Task<Void, Never>?
     private nonisolated(unsafe) var pendingAppleRefreshTask: Task<Void, Never>?
     private nonisolated(unsafe) var calendarObserver: Any?
+    private nonisolated(unsafe) var wakeObserver: Any?
+
+    /// Set by `start()`, cleared by `stop()`. Makes `start()` idempotent
+    /// so the app can start the pipeline at launch and the popover's
+    /// first appear can still call it without doubling the work.
+    private var hasStarted: Bool = false
+
+    /// Calendar access as of the previous `syncNow()`. A false → true
+    /// flip means the user granted access while the app was running
+    /// (possibly in System Settings, bypassing the in-app Connect
+    /// button), and the long-lived `EKEventStore` still carries the
+    /// pre-grant TCC state — it must be rebuilt once or every fetch
+    /// keeps returning nothing.
+    private var lastKnownAccess: Bool
 
     /// Set on first successful live sync. Guards against the cached
     /// load overwriting fresh data when both happen in a tight window.
@@ -94,6 +109,7 @@ final class EventKitSyncCoordinator {
         self.eventCache = EventCache(modelContainer: eventCacheContainer)
         self.settings = settings
         self.calendarSource = calendarSource
+        self.lastKnownAccess = calendarSource.hasAccess
 
         // Auto-sync when Calendar.app data changes (edits, iCloud sync).
         // Debounced via `scheduleAppleCalendarRefresh` because
@@ -107,11 +123,29 @@ final class EventKitSyncCoordinator {
                 self?.scheduleAppleCalendarRefresh()
             }
         }
+
+        // Timers do not run while the Mac sleeps, and the `calendard`
+        // connection usually has nothing fresh right after wake. Re-arm
+        // the timer and sync once the network has had a moment to come
+        // back, instead of showing pre-sleep events until the watchdog
+        // notices (up to 15 minutes later).
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.handleWake()
+            }
+        }
     }
 
     deinit {
         if let observer = calendarObserver {
             NotificationCenter.default.removeObserver(observer)
+        }
+        if let observer = wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }
         pendingAppleRefreshTask?.cancel()
         pendingPostSyncTask?.cancel()
@@ -126,6 +160,8 @@ final class EventKitSyncCoordinator {
     // MARK: - Lifecycle
 
     func start() {
+        guard !hasStarted else { return }
+        hasStarted = true
         loadCachedEvents()
         syncNow()
         startSyncTimer()
@@ -133,6 +169,7 @@ final class EventKitSyncCoordinator {
     }
 
     func stop() {
+        hasStarted = false
         syncTimer?.invalidate()
         syncTimer = nil
         watchdogTimer?.invalidate()
@@ -203,13 +240,32 @@ final class EventKitSyncCoordinator {
         syncNow()
     }
 
-    private func scheduleAppleCalendarRefresh() {
+    private func scheduleAppleCalendarRefresh(after delay: Duration = .seconds(1)) {
         pendingAppleRefreshTask?.cancel()
         pendingAppleRefreshTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
             self?.syncNow()
         }
+    }
+
+    /// Wake from sleep: re-arm the periodic timer (its fire date is in
+    /// the past by now) and sync shortly after. No-op before `start()`.
+    func handleWake() {
+        guard hasStarted else { return }
+        startSyncTimer()
+        scheduleAppleCalendarRefresh(after: .seconds(3))
+    }
+
+    /// Sync unless the last successful one is younger than `maxAge`.
+    /// Called when the popover opens so the user never looks at a list
+    /// older than a few seconds, without re-fetching on every open/close
+    /// flick. A never-synced pipeline (no access yet, sync disabled)
+    /// always retries — that is how a grant made in System Settings is
+    /// picked up.
+    func syncIfOlder(than maxAge: TimeInterval, now: Date = Date()) {
+        if let lastSyncDate, now.timeIntervalSince(lastSyncDate) < maxAge { return }
+        syncNow()
     }
 
     // MARK: - Sync
@@ -228,7 +284,16 @@ final class EventKitSyncCoordinator {
         guard calendarSource.hasAccess else {
             eventKitSyncLogger.warning("sync_skipped reason=no_access")
             syncError = "Calendar access not granted"
+            lastKnownAccess = false
             return
+        }
+
+        if !lastKnownAccess {
+            // Access appeared since the previous sync — the store
+            // predates the grant and would keep returning nothing.
+            eventKitSyncLogger.info("sync_access_granted rebuilding_store")
+            calendarSource.rebuildStore()
+            lastKnownAccess = true
         }
 
         let startedAt = Date()
