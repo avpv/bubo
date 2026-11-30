@@ -58,11 +58,16 @@ struct DateSuggestionsPopover: View {
                         .padding(.top, DS.Spacing.md)
                         .padding(.bottom, DS.Spacing.sm)
 
+                    // Suggestions start at the earliest pickable day:
+                    // with a lower bound (the «Ends» pill) offering days
+                    // before it was a trap — the pick was silently
+                    // rejected and the popover just closed.
                     ForEach(0..<7) { offset in
-                        if let d = Calendar.current.date(byAdding: .day, value: offset, to: Date()) {
+                        if let d = Calendar.current.date(byAdding: .day, value: offset, to: firstSuggestedDay) {
                             suggestionRow(
-                                title: titleForDate(d, offset: offset),
+                                title: titleForDate(d),
                                 subtitle: formatted(d),
+                                isSelected: Calendar.current.isDate(d, inSameDayAs: date),
                                 action: { selectDate(d) }
                             )
                         }
@@ -78,7 +83,7 @@ struct DateSuggestionsPopover: View {
                             VStack(alignment: .leading, spacing: DS.Spacing.xxs) {
                                 Text("Custom\u{2026}")
                                     .foregroundStyle(skin.resolvedTextPrimary)
-                                Text("Use the calendar to pick a date")
+                                Text("Pick any date from the calendar")
                                     .font(.footnote)
                                     .foregroundStyle(skin.resolvedTextSecondary)
                             }
@@ -96,7 +101,14 @@ struct DateSuggestionsPopover: View {
         }
     }
 
-    private func suggestionRow(title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+    /// Today, or the range's lower bound when that is later.
+    private var firstSuggestedDay: Date {
+        let today = Date()
+        guard let lower = range?.lowerBound else { return today }
+        return max(today, lower)
+    }
+
+    private func suggestionRow(title: String, subtitle: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: DS.Spacing.md) {
                 Image(systemName: "calendar")
@@ -110,12 +122,20 @@ struct DateSuggestionsPopover: View {
                         .foregroundStyle(skin.resolvedTextSecondary)
                 }
                 Spacer()
+                // The current value is marked — without it the list
+                // gave no hint which day the pill already held.
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(skin.accentColor)
+                }
             }
             .padding(.horizontal, DS.Spacing.lg)
             .padding(.vertical, DS.Spacing.sm)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func formatted(_ date: Date) -> String {
@@ -124,9 +144,9 @@ struct DateSuggestionsPopover: View {
         return formatter.string(from: date)
     }
 
-    private func titleForDate(_ date: Date, offset: Int) -> String {
-        if offset == 0 { return "Today" }
-        if offset == 1 { return "Tomorrow" }
+    private func titleForDate(_ date: Date) -> String {
+        if Calendar.current.isDateInToday(date) { return "Today" }
+        if Calendar.current.isDateInTomorrow(date) { return "Tomorrow" }
         let formatter = DateFormatter()
         formatter.setLocalizedDateFormatFromTemplate("EEEE")
         return formatter.string(from: date)

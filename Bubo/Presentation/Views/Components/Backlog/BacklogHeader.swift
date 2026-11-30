@@ -244,7 +244,9 @@ struct BacklogHeader<EtaContent: View>: View {
             Image(systemName: useSmartSort ? "wand.and.stars" : "arrow.up.arrow.down")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(useSmartSort ? skin.accentColor : skin.resolvedTextSecondary)
-                .frame(width: DS.Size.iconLarge, height: DS.Size.iconLarge)
+                // 24 pt target (HIG minimum for pointer controls) — the
+                // glyph stays footnote-sized, the square is hit area.
+                .frame(width: DS.Size.chipHeight, height: DS.Size.chipHeight)
                 .contentShape(Rectangle())
                 .contentTransition(.symbolEffect(.replace))
         }
@@ -253,11 +255,13 @@ struct BacklogHeader<EtaContent: View>: View {
         // so when smart-sort is active each group reads priority-first
         // within itself. Tooltip names that interaction.
         .help(useSmartSort
-            ? "Sorted by priority within each capacity group. Tap to show in user order."
-            : "Smart sort by deadline + priority")
-        .accessibilityLabel(useSmartSort
-            ? "Smart sort on, ordered by priority within capacity groups — tap for user order"
-            : "Smart sort off — tap to enable")
+            ? "Sorted by deadline and priority. Click to return to your own order."
+            : "Sort by deadline and priority")
+        .accessibilityLabel("Smart sort")
+        .accessibilityValue(useSmartSort ? "On" : "Off")
+        .accessibilityHint(useSmartSort
+            ? "Returns the list to your own order"
+            : "Orders the list by deadline and priority")
     }
 
     // MARK: Plan button
@@ -324,12 +328,12 @@ struct BacklogHeader<EtaContent: View>: View {
             Image(systemName: "arrow.up.left.and.arrow.down.right")
                 .font(.footnote.weight(.regular))
                 .foregroundStyle(skin.resolvedTextSecondary)
-                .frame(width: DS.Size.iconSmall, height: DS.Size.iconSmall)
+                .frame(width: DS.Size.chipHeight, height: DS.Size.chipHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Open tasks fullscreen")
-        .accessibilityLabel("Open tasks fullscreen")
+        .help("Open the backlog")
+        .accessibilityLabel("Open the backlog")
     }
 
     // MARK: Urgent pill

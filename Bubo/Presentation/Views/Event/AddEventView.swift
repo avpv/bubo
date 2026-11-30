@@ -137,6 +137,9 @@ struct AddEventView: View {
     // MARK: - Find Best Time state
     @State var bestTimeSlots: [ScheduleScenario] = []
     @State var isFindingBestTime = false
+    /// True once a search finished with no candidates — the section
+    /// says so instead of silently doing nothing.
+    @State var bestTimeSearchCameUpEmpty = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -167,6 +170,19 @@ struct AddEventView: View {
                 // to mark section boundaries. Separators now live only
                 // WITHIN a section (e.g. between Location and Notes).
                 VStack(alignment: .leading, spacing: DS.Spacing.md) {
+
+                    // Calendar-owned events open with most fields
+                    // dimmed; say why, and what CAN be changed here,
+                    // instead of leaving a half-dead form unexplained.
+                    if isExternal {
+                        Label(
+                            "This event comes from your calendar. Here you can change its color, project, and reminders \u{2014} edit the rest in Calendar.",
+                            systemImage: "info.circle"
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(skin.resolvedTextSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
 
                     // Title — focused state is signalled only by the system
                     // caret, no extra glow shadow.
@@ -359,13 +375,16 @@ struct AddEventView: View {
                         // as Color above.
                         sectionBlock {
                             VStack(alignment: .leading, spacing: DS.Spacing.sm) {
-                                sectionLabel("Context")
+                                // «Project» — the task forms' name for
+                                // this same field (one placeholder, one
+                                // label across all three editors).
+                                sectionLabel("Project")
 
                                 TextField("Project or category", text: $contextTag, prompt: Text("e.g. backend, design, personal").foregroundStyle(skin.resolvedTextTertiary))
                                     .textFieldStyle(.plain)
 
                                 if isEditingRecurring {
-                                    Text("Color and context apply to every occurrence in the series.")
+                                    Text("Color and project apply to every occurrence in the series.")
                                         .font(.footnote)
                                         .foregroundStyle(skin.resolvedTextSecondary)
                                 }
@@ -386,7 +405,7 @@ struct AddEventView: View {
                                 SkinSeparator()
 
                                 HStack(alignment: .top, spacing: DS.Spacing.sm) {
-                                    FormattableTextView(text: $description, prompt: "Add notes, agenda, or attachments", promptStyle: skin.resolvedTextSecondary)
+                                    FormattableTextView(text: $description, prompt: "Add notes or an agenda", promptStyle: skin.resolvedTextSecondary)
                                         .frame(minHeight: 60, maxHeight: 160)
 
                                     EmojiPickerButton(text: $description)
@@ -420,7 +439,7 @@ struct AddEventView: View {
                                 if useCustomReminders {
                                     ForEach(Array(reminderMinutes.sorted().enumerated()), id: \.element) { index, minutes in
                                         HStack {
-                                            Label(DS.formatMinutes(minutes), systemImage: "bell.fill")
+                                            Label("\(DS.formatMinutes(minutes)) before", systemImage: "bell.fill")
                                             Spacer()
                                             Button(role: .destructive) {
                                                 reminderMinutes.removeAll { $0 == minutes }
@@ -471,6 +490,8 @@ struct AddEventView: View {
                                                         .font(.footnote)
                                                 }
                                                 .buttonStyle(.action(role: .secondary, size: .compact))
+                                                .help("Add a reminder \(DS.formatMinutes(preset)) before")
+                                                .accessibilityLabel("Add a reminder \(DS.formatMinutes(preset)) before")
                                             }
                                         }
                                     }
@@ -523,6 +544,10 @@ struct AddEventView: View {
                 .buttonStyle(.action(role: .primary))
                 .keyboardShortcut(.defaultAction)
                 .disabled(!isTitleValid)
+                // A disabled primary says why (never a silent dead end).
+                .help(isTitleValid
+                    ? (isEditing ? "Save changes (\u{21A9})" : "Add this event (\u{21A9})")
+                    : "Enter a title first")
             }
             .padding(.horizontal, DS.Spacing.lg)
             .frame(height: DS.Size.actionFooterHeight)

@@ -133,9 +133,9 @@ struct NewTaskView: View {
                                     .font(.footnote)
                                     .foregroundStyle(skin.resolvedTextTertiary)
                                 TextField(
-                                    "URL",
+                                    "Link",
                                     text: $urlString,
-                                    prompt: Text("URL")
+                                    prompt: Text("Link")
                                         .foregroundStyle(skin.resolvedTextTertiary)
                                 )
                                 .textFieldStyle(.plain)
@@ -157,15 +157,18 @@ struct NewTaskView: View {
                                 // Checkbox, not switch — single form
                                 // booleans follow the macOS convention
                                 // (HIG toggles).
+                                // «Deadline» — the same word the editor,
+                                // the row menu and the deadline popover
+                                // use for this field.
                                 Toggle(isOn: $hasDeadline) {
-                                    Label("Date", systemImage: "calendar")
+                                    Label("Deadline", systemImage: "calendar")
                                         .labelStyle(.titleAndIcon)
                                 }
                                 .controlSize(.small)
                                 Spacer()
                                 if hasDeadline {
                                     DatePicker(
-                                        "",
+                                        "Deadline",
                                         selection: $deadline,
                                         displayedComponents: .date
                                     )
@@ -344,11 +347,13 @@ struct NewTaskView: View {
                     // because it's editing existing data — same convention
                     // AddEventView already follows for its create vs edit
                     // toggle, so all three forms speak one icon language.
-                    Label("Add", systemImage: "plus.circle")
+                    Label("Add Task", systemImage: "plus.circle")
                 }
                 .buttonStyle(.action(role: .primary))
                 .keyboardShortcut(.defaultAction)
                 .disabled(!isTitleValid)
+                // A disabled primary says why (never a silent dead end).
+                .help(isTitleValid ? "Add this task (\u{21A9})" : "Enter a title first")
             }
             .padding(.horizontal, DS.Spacing.lg)
             .frame(height: DS.Size.actionFooterHeight)
@@ -420,6 +425,7 @@ struct NewTaskView: View {
                     .foregroundStyle(sub.isDone ? skinAccent : skin.resolvedTextTertiary)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(sub.isDone ? "Mark \"\(sub.title)\" not done" : "Mark \"\(sub.title)\" done")
 
             TextField(
                 "Subtask",
@@ -445,6 +451,8 @@ struct NewTaskView: View {
                     .foregroundStyle(skin.resolvedTextTertiary)
             }
             .buttonStyle(.plain)
+            .help("Remove subtask")
+            .accessibilityLabel("Remove subtask \"\(sub.title)\"")
         }
         // Flat rows, matching `EditTaskView.subtaskRow` (PRINCIPLES §11
         // — rows never get frames): separation comes from row spacing,
@@ -508,6 +516,8 @@ struct NewTaskView: View {
                     .foregroundStyle(skin.resolvedTextTertiary)
             }
             .buttonStyle(.plain)
+            .help("Remove tag")
+            .accessibilityLabel("Remove tag #\(tag)")
         }
         .padding(.horizontal, DS.Spacing.sm)
         .padding(.vertical, DS.Spacing.xxs)
@@ -573,7 +583,12 @@ struct NewTaskView: View {
             title: trimmedTitle,
             durationMinutes: durationMinutes,
             priority: priority,
-            deadline: hasDeadline ? deadline : nil,
+            // A date-only pick means «by the end of that day». The raw
+            // picker value carried the time the form was opened, so a
+            // task due «today» turned overdue a minute after creation.
+            deadline: hasDeadline
+                ? (Calendar.current.date(bySettingHour: 23, minute: 59, second: 0, of: deadline) ?? deadline)
+                : nil,
             context: trimmedContext.isEmpty ? nil : trimmedContext,
             colorTag: colorTag,
             preferredPeriod: preferredPeriod,

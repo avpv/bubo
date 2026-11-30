@@ -76,7 +76,7 @@ extension BacklogTaskRow {
             Image(systemName: checkboxGlyph)
                 .font(DS.Typography.body(skin: skin))
                 .foregroundStyle(checkboxTint)
-                .frame(width: 24, height: 24)
+                .frame(width: DS.Size.chipHeight, height: DS.Size.chipHeight)
                 .contentShape(Rectangle())
                 .contentTransition(.symbolEffect(.replace))
         }
@@ -144,16 +144,31 @@ extension BacklogTaskRow {
     /// The old single-line layout raced the title against up to nine
     /// meta elements for the same width — and lost on every long title.
     var content: some View {
-        Button(action: { actions.edit(task) }) {
+        Button(action: {
+            // Selection mode: the whole row is the selection target
+            // (Mail / Finder / Reminders multi-select). Opening the
+            // editor here threw the user out of the bulk flow on every
+            // click that missed the 24 pt checkbox.
+            if selectionMode, let toggle = actions.toggleSelection {
+                toggle(task)
+            } else {
+                actions.edit(task)
+            }
+        }) {
             VStack(alignment: .leading, spacing: DS.Spacing.xxs) {
                 titleLine
                 metaLine
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // The gap between title and trailing hints is part of the
+            // row's click target, not a dead zone.
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityRowLabel)
-        .accessibilityHint("Double-tap to edit")
+        .accessibilityHint(selectionMode
+            ? (isSelected ? "Removes the task from the selection" : "Adds the task to the selection")
+            : "Opens the task editor")
     }
 
     private var titleLine: some View {
@@ -327,6 +342,7 @@ extension BacklogTaskRow {
         Image(systemName: "arrow.right")
             .font(.footnote)
             .foregroundStyle(skin.resolvedTextTertiary)
+            .help("Waits for \(task.dependsOn.count)\u{00A0}other task\(task.dependsOn.count == 1 ? "" : "s")")
             .accessibilityLabel("Depends on \(task.dependsOn.count)\u{00A0}task\(task.dependsOn.count == 1 ? "" : "s")")
     }
 
@@ -342,6 +358,7 @@ extension BacklogTaskRow {
             .background(
                 Capsule().fill(skin.resolvedTextTertiary.opacity(DS.Opacity.lightFill))
             )
+            .help("Prefers \(period.displayLabel.lowercased())")
             .accessibilityLabel("Prefers \(period.displayLabel)")
     }
 
@@ -379,6 +396,7 @@ extension BacklogTaskRow {
                 .monospacedDigit()
         }
         .foregroundStyle(skin.resolvedTextTertiary)
+        .help("\(progress.done) of \(progress.total) subtasks done")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(progress.done) of \(progress.total) subtasks done")
     }
@@ -389,6 +407,7 @@ extension BacklogTaskRow {
         Image(systemName: task.url != nil ? "link" : "doc.text")
             .font(.footnote)
             .foregroundStyle(skin.resolvedTextTertiary)
+            .help(task.url != nil ? "Has a link — open the task to see it" : "Has notes — open the task to read them")
             .accessibilityLabel(task.url != nil ? "Has link" : "Has notes")
     }
 
@@ -492,7 +511,11 @@ extension BacklogTaskRow {
     /// «commands live next to their object» with a proper hit target,
     /// physically separated from the row-wide Edit gesture.
     var controls: some View {
-        HStack(spacing: DS.Spacing.xxs) {
+        // Each glyph sits in a `chipHeightCompact` (20 pt) square: the
+        // bare footnote glyphs were ~12 pt targets packed 2 pt apart —
+        // a miss on «move down» landed on «delete». The squares carry
+        // the spacing now, so the HStack itself needs none.
+        HStack(spacing: 0) {
             if let findSlot = actions.findSlot {
                 Button(action: { handleScheduleClick(findSlot: { findSlot(task) }) }) {
                     ZStack {
@@ -509,6 +532,8 @@ extension BacklogTaskRow {
                                 .scaleEffect(0.6)
                         }
                     }
+                    .frame(width: DS.Size.chipHeightCompact, height: DS.Size.chipHeightCompact)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(loadingAlternatives)
@@ -534,33 +559,43 @@ extension BacklogTaskRow {
                 Image(systemName: "chevron.up")
                     .font(.footnote)
                     .foregroundStyle(canMoveUp ? skin.resolvedTextSecondary : skin.resolvedTextTertiary.opacity(DS.Opacity.half))
+                    .frame(width: DS.Size.chipHeightCompact, height: DS.Size.chipHeightCompact)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(!canMoveUp)
-            .help("Move up")
+            .help("Move up (\u{2318}\u{2191})")
             .accessibilityLabel("Move \u{201C}\(task.title)\u{201D} up")
 
             Button(action: { actions.moveDown(task) }) {
                 Image(systemName: "chevron.down")
                     .font(.footnote)
                     .foregroundStyle(canMoveDown ? skin.resolvedTextSecondary : skin.resolvedTextTertiary.opacity(DS.Opacity.half))
+                    .frame(width: DS.Size.chipHeightCompact, height: DS.Size.chipHeightCompact)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(!canMoveDown)
-            .help("Move down")
+            .help("Move down (\u{2318}\u{2193})")
             .accessibilityLabel("Move \u{201C}\(task.title)\u{201D} down")
 
             Button(action: { actions.delete(task) }) {
                 Image(systemName: "xmark")
                     .font(.footnote)
                     .foregroundStyle(skin.resolvedTextTertiary)
+                    .frame(width: DS.Size.chipHeightCompact, height: DS.Size.chipHeightCompact)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Delete task")
+            .help("Delete task (\u{232B})")
             .accessibilityLabel("Delete \u{201C}\(task.title)\u{201D}")
         }
-        .opacity(isHovered ? 1 : 0)
-        .accessibilityHidden(!isHovered)
+        // Hidden in selection mode too: per-row verbs next to a bulk
+        // toolbar are two competing action sets (§1), and a stray
+        // click on «delete» mid-selection is the costliest miss.
+        .opacity(isHovered && !selectionMode ? 1 : 0)
+        .allowsHitTesting(isHovered && !selectionMode)
+        .accessibilityHidden(!isHovered || selectionMode)
     }
 
     func deadlineLabel(_ date: Date) -> String {

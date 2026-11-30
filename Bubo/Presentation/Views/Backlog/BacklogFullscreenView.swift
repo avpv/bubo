@@ -103,7 +103,13 @@ struct BacklogFullscreenView: View {
                 showBack: true,
                 // HIG: back label = the name of the previous screen.
                 backLabel: "Today",
-                onBack: onExit
+                // In selection mode Esc belongs to the bulk bar («leave
+                // selection»). Two live Esc bindings made the key
+                // ambiguous — it could pop the whole screen and drop
+                // the selection instead of just closing the mode.
+                backBindsEscape: !model.selectionMode,
+                onBack: onExit,
+                trailing: selectionToggle
             )
 
             // PRINCIPLES §2 — no outer vertical nudge; the gap below the
@@ -166,7 +172,10 @@ struct BacklogFullscreenView: View {
         .environment(\.backlogRowActions, rowActions)
         .frame(width: DS.Popover.width, height: DS.Popover.height)
         .background(BacklogHotKeyBindings(
-            isInputFocused: isInputFocused,
+            // Digits complete rows — suspended while typing AND while
+            // selecting, where the leading slot means «select», not
+            // «complete» (the checkbox tooltip already says so).
+            isInputFocused: isInputFocused || model.selectionMode,
             visibleTasks: model.visibleTasks,
             maxHotKeyTasks: Self.maxHotKeyTasks,
             onComplete: { task in model.complete(task) }
@@ -192,6 +201,30 @@ struct BacklogFullscreenView: View {
         .onChange(of: model.activeTasks.count) { _, _ in
             model.pruneStaleSelection()
         }
+    }
+
+    // MARK: - Selection toggle
+
+    /// «Select» / «Done» in the popover header's trailing slot — the
+    /// visible door into (and out of) multi-select. The mode used to be
+    /// reachable only through a row's context menu and leavable only
+    /// with Esc: a pointer-only user could neither find bulk actions
+    /// nor get back out of them. Hidden while there is nothing to pick.
+    private var selectionToggle: AnyView? {
+        guard model.selectionMode || !model.visibleTasks.isEmpty else { return nil }
+        return AnyView(
+            Button(model.selectionMode ? "Done" : "Select") {
+                if model.selectionMode {
+                    model.exitSelection()
+                } else {
+                    model.enterSelection()
+                }
+            }
+            .buttonStyle(.borderless)
+            .help(model.selectionMode
+                ? "Leave selection (Esc)"
+                : "Select several tasks to schedule, postpone, freeze, or delete together")
+        )
     }
 
     // MARK: - Block header
@@ -282,19 +315,47 @@ struct BacklogFullscreenView: View {
 
     @ViewBuilder
     private var emptyState: some View {
+        // Three honest voices. «Backlog is empty» used to render
+        // whenever the VISIBLE list was empty — including when a
+        // project or a filter was merely hiding a full backlog, which
+        // read as «my tasks are gone».
+        let project = model.activeProjectName
+        let hiddenByNarrowing = !model.activeTasks.isEmpty
         VStack(spacing: DS.Spacing.md) {
-            Image(systemName: "checkmark.circle")
+            Image(systemName: hiddenByNarrowing ? "line.3.horizontal.decrease.circle" : "checkmark.circle")
                 .font(.largeTitle.weight(.light))
                 .foregroundStyle(skin.resolvedTextTertiary)
-            Text("Backlog is empty")
+            Text(emptyStateTitle(project: project, hiddenByNarrowing: hiddenByNarrowing))
                 .font(DS.Typography.headline(skin: skin))
                 .foregroundStyle(skin.resolvedTextPrimary)
-            Text("Add a task below to get going.")
+            Text(emptyStateSubtitle(project: project, hiddenByNarrowing: hiddenByNarrowing))
                 .font(DS.Typography.body(skin: skin))
                 .foregroundStyle(skin.resolvedTextSecondary)
+            if model.smartFilter != nil {
+                Button("Show All Tasks") {
+                    model.smartFilter = nil
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
         }
         .multilineTextAlignment(.center)
         .padding(DS.Spacing.lg)
+    }
+
+    private func emptyStateTitle(project: String?, hiddenByNarrowing: Bool) -> String {
+        if model.smartFilter != nil { return "No matching tasks" }
+        if let project { return "No tasks in \u{201C}\(project)\u{201D}" }
+        return hiddenByNarrowing ? "No matching tasks" : "Backlog is empty"
+    }
+
+    private func emptyStateSubtitle(project: String?, hiddenByNarrowing: Bool) -> String {
+        if model.smartFilter != nil { return "Nothing matches the current filter." }
+        if project != nil, hiddenByNarrowing {
+            return "Add one below, or switch to All Tasks in the project menu above."
+        }
+        if project != nil { return "Add a task below \u{2014} it lands in this project." }
+        return "Add a task below to get going."
     }
 
     // MARK: - Rows

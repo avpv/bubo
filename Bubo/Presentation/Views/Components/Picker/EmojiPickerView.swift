@@ -10,7 +10,7 @@ struct EmojiPickerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let categories: [(icon: String, title: String, emojis: [String])] = [
-        ("clock", "Recent", ["👍", "❤️", "😂", "🔥", "✅", "👀", "🎉", "💯"]),
+        ("star", "Popular", ["👍", "❤️", "😂", "🔥", "✅", "👀", "🎉", "💯"]),
         ("face.smiling", "Smileys", [
             "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂",
             "🙂", "😊", "😇", "🥰", "😍", "🤩", "😘", "😗",
@@ -57,11 +57,29 @@ struct EmojiPickerView: View {
     ]
 
     private var filteredEmojis: [String] {
-        guard !searchText.isEmpty else {
+        let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !query.isEmpty else {
             return Self.categories[selectedCategory].emojis
         }
-        // Simple search: show all emojis from all categories
-        return Self.categories.flatMap(\.emojis)
+        // Search by Unicode name («fire», «heart», «check») or by
+        // category title. The field used to ignore what was typed and
+        // dump every emoji; duplicates across categories are dropped so
+        // the grid's ids stay unique.
+        var seen = Set<String>()
+        var result: [String] = []
+        for category in Self.categories {
+            let categoryMatches = category.title.lowercased().contains(query)
+            for emoji in category.emojis where !seen.contains(emoji) {
+                let nameMatches = emoji.unicodeScalars.contains { scalar in
+                    (scalar.properties.name ?? "").lowercased().contains(query)
+                }
+                if categoryMatches || nameMatches {
+                    seen.insert(emoji)
+                    result.append(emoji)
+                }
+            }
+        }
+        return result
     }
 
     var body: some View {
@@ -138,6 +156,12 @@ struct EmojiPickerView: View {
             }
 
             // Emoji grid
+            if filteredEmojis.isEmpty {
+                Text("No emoji found")
+                    .font(.footnote)
+                    .foregroundStyle(skin.resolvedTextSecondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 8), spacing: 2) {
                     ForEach(filteredEmojis, id: \.self) { emoji in
@@ -164,6 +188,7 @@ struct EmojiPickerView: View {
                 .padding(.horizontal, DS.Spacing.sm)
                 .padding(.vertical, DS.Spacing.xs)
             }
+            } // else: non-empty grid
         }
         .frame(width: DS.Size.emojiPickerWidth, height: DS.Size.emojiPickerHeight)
         .skinPlatter(skin)
@@ -186,6 +211,7 @@ struct EmojiPickerButton: View {
         }
         .buttonStyle(.plain)
         .help("Insert emoji")
+        .accessibilityLabel("Insert emoji")
         .popover(isPresented: $showPicker, arrowEdge: .bottom) {
             EmojiPickerView { emoji in
                 text.append(emoji)

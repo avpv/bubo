@@ -89,9 +89,11 @@ struct BacklogSmartFilterRow: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(label), \(count)")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
         .help(
             isOn
-                ? "Showing only \(label.lowercased()) — tap to clear"
+                ? "Showing only \(label.lowercased()) \u{2014} click to clear"
                 : (filter == nil
                     ? "Show all active tasks"
                     : "Filter to \(label.lowercased()) tasks")

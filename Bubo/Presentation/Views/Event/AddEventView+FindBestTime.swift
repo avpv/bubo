@@ -30,6 +30,13 @@ extension AddEventView {
             }
             .buttonStyle(.plain)
             .disabled(isFindingBestTime)
+            .help("Suggest free times today that fit this event")
+
+            if bestTimeSlots.isEmpty, bestTimeSearchCameUpEmpty, !isFindingBestTime {
+                Text("No free time found today for this length.")
+                    .font(.footnote)
+                    .foregroundStyle(skin.resolvedTextSecondary)
+            }
 
             if !bestTimeSlots.isEmpty {
                 VStack(spacing: DS.Spacing.xs) {
@@ -49,9 +56,11 @@ extension AddEventView {
                                     Text(DS.timeFormatter.string(from: gene.startTime))
                                         .font(.footnote.weight(.regular).monospacedDigit())
                                         .foregroundStyle(skin.resolvedTextPrimary)
-                                    Text("(\(Int(scenario.fitness * 100))%)")
-                                        .font(.footnote)
-                                        .foregroundStyle(skin.resolvedTextSecondary)
+                                    if index == 0 {
+                                        Text("Best fit")
+                                            .font(.footnote)
+                                            .foregroundStyle(skin.resolvedTextSecondary)
+                                    }
                                     Spacer()
                                 }
                                 .padding(.vertical, DS.Spacing.xs)
@@ -62,8 +71,11 @@ extension AddEventView {
                                         : AnyShapeStyle(skin.resolvedPlatterMaterial.opacity(DS.Opacity.softAccent))
                                 )
                                 .clipShape(RoundedRectangle(cornerRadius: DS.Size.previewSmallRadius))
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .help("Start at \(DS.timeFormatter.string(from: gene.startTime))")
+                            .accessibilityLabel("Start at \(DS.timeFormatter.string(from: gene.startTime))")
                         }
                     }
                 }
@@ -73,6 +85,7 @@ extension AddEventView {
 
     func findBestTime(_ service: OptimizerService) {
         isFindingBestTime = true
+        bestTimeSearchCameUpEmpty = false
         let eventDuration = isPomodoroMode ? TimeInterval(pomodoroTotalMinutes * 60) : duration * 60
 
         let request = OptimizationRequest(
@@ -88,6 +101,7 @@ extension AddEventView {
             if let optimizerResult = result.optimizerResult {
                 bestTimeSlots = optimizerResult.scenarios
             }
+            bestTimeSearchCameUpEmpty = bestTimeSlots.allSatisfy { $0.genes.isEmpty }
         }
     }
 

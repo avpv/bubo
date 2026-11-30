@@ -221,12 +221,12 @@ struct EditTaskView: View {
                                 // Checkbox, not switch — single form
                                 // booleans follow the macOS convention
                                 // (HIG toggles).
-                                Toggle("Has deadline", isOn: $hasDeadline)
+                                Toggle("Deadline", isOn: $hasDeadline)
                                     .controlSize(.small)
                                 Spacer()
                                 if hasDeadline {
                                     DatePicker(
-                                        "",
+                                        "Deadline",
                                         selection: $deadline,
                                         displayedComponents: .date
                                     )
@@ -355,6 +355,7 @@ struct EditTaskView: View {
                                                 .foregroundStyle(skin.accentColor)
                                         }
                                         .buttonStyle(.plain)
+                                        .help("Open link in browser")
                                         .accessibilityLabel("Open link")
                                     }
                                 }
@@ -372,7 +373,7 @@ struct EditTaskView: View {
                                     )
                                     .overlay(alignment: .topLeading) {
                                         if notes.isEmpty {
-                                            Text("Add notes, agenda, links\u{2026}")
+                                            Text("Add notes")
                                                 .font(DS.Typography.body(skin: skin))
                                                 .foregroundStyle(skin.resolvedTextSecondary)
                                                 .padding(.horizontal, DS.Spacing.sm)
@@ -421,7 +422,7 @@ struct EditTaskView: View {
                                             Text("Repeats")
                                                 .font(DS.Typography.body(skin: skin))
                                                 .foregroundStyle(skin.resolvedTextPrimary)
-                                            Text("Reset to pending instead of done on completion")
+                                            Text("Comes back to the list each time you complete it")
                                                 .font(.footnote)
                                                 .foregroundStyle(skin.resolvedTextTertiary)
                                         }
@@ -478,6 +479,7 @@ struct EditTaskView: View {
                 .buttonStyle(.action(role: .primary))
                 .keyboardShortcut(.defaultAction)
                 .disabled(!isTitleValid)
+                .help(isTitleValid ? "Save changes (\u{21A9})" : "Enter a title first")
             }
             .padding(.horizontal, DS.Spacing.lg)
             .frame(height: DS.Size.actionFooterHeight)
@@ -598,6 +600,7 @@ struct EditTaskView: View {
                     .foregroundStyle(skin.resolvedTextTertiary)
             }
             .buttonStyle(.plain)
+            .help("Remove subtask")
             .accessibilityLabel("Remove subtask \"\(sub.title)\"")
         }
         // Flat rows (PRINCIPLES §11 — rows never get frames): the old
@@ -664,6 +667,7 @@ struct EditTaskView: View {
                     .foregroundStyle(skin.resolvedTextTertiary)
             }
             .buttonStyle(.plain)
+            .help("Remove tag")
             .accessibilityLabel("Remove tag #\(tag)")
         }
         .padding(.horizontal, DS.Spacing.sm)
@@ -719,7 +723,7 @@ struct EditTaskView: View {
                         Image(systemName: "magnifyingglass")
                             .font(.footnote)
                             .foregroundStyle(skin.resolvedTextTertiary)
-                        TextField("Filter", text: $dependencyQuery)
+                        TextField("Filter tasks", text: $dependencyQuery)
                             .textFieldStyle(.plain)
                             .font(.footnote)
                             .frame(maxWidth: 140)
@@ -757,7 +761,7 @@ struct EditTaskView: View {
     }
 
     private func dependencyPill(depId: String) -> some View {
-        let depTitle = backlogService.tasks.first(where: { $0.id == depId })?.title ?? "Unknown"
+        let depTitle = backlogService.tasks.first(where: { $0.id == depId })?.title ?? "Deleted task"
         return HStack(spacing: DS.Spacing.xxs) {
             Text(depTitle)
                 .font(.footnote)
@@ -771,6 +775,7 @@ struct EditTaskView: View {
                     .foregroundStyle(skin.resolvedTextTertiary)
             }
             .buttonStyle(.plain)
+            .help("Remove dependency")
             .accessibilityLabel("Remove dependency on \u{201C}\(depTitle)\u{201D}")
         }
         .padding(.horizontal, DS.Spacing.sm)
@@ -788,7 +793,17 @@ struct EditTaskView: View {
         updated.title = title.trimmingCharacters(in: .whitespaces)
         updated.durationMinutes = durationMinutes
         updated.priority = priority
-        updated.deadline = hasDeadline ? deadline : nil
+        // A deadline switched on here is date-only, so it means «by the
+        // end of that day» (same rule as NewTaskView and the deadline
+        // popover's default). A deadline the task already carried keeps
+        // its own time of day.
+        if hasDeadline {
+            updated.deadline = task.deadline == nil
+                ? (Calendar.current.date(bySettingHour: 23, minute: 59, second: 0, of: deadline) ?? deadline)
+                : deadline
+        } else {
+            updated.deadline = nil
+        }
         let trimmedContext = context.trimmingCharacters(in: .whitespaces)
         updated.context = trimmedContext.isEmpty ? nil : trimmedContext
         updated.colorTag = colorTag

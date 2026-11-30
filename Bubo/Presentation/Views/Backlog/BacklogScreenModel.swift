@@ -256,7 +256,7 @@ final class BacklogScreenModel {
     func delete(_ task: BacklogTask) {
         let originalIndex = backlogService.indexOfTask(id: task.id)
         _ = backlogService.removeTask(id: task.id)
-        onUndoable?("\u{201C}\(task.title)\u{201D} deleted") { [backlogService] in
+        onUndoable?("Deleted \u{201C}\(task.title)\u{201D}") { [backlogService] in
             backlogService.restoreTask(task, at: originalIndex)
         }
     }
@@ -340,12 +340,20 @@ final class BacklogScreenModel {
     /// Push a task's deadline forward by `days`. Never-dated rows anchor
     /// at start-of-today + N days so «snooze» has a concrete meaning.
     func snoozeDeadline(_ task: BacklogTask, byDays days: Int) {
+        let snapshot = task
         var updated = task
         let cal = Calendar.current
         let base = task.deadline ?? cal.startOfDay(for: Date())
-        if let pushed = cal.date(byAdding: .day, value: days, to: base) {
-            updated.deadline = pushed
+        guard let pushed = cal.date(byAdding: .day, value: days, to: base) else { return }
+        updated.deadline = pushed
+        withAnimation(DS.Animation.motionAware(DS.Animation.quick, reduceMotion: reduceMotion)) {
             backlogService.updateTask(updated)
+        }
+        // Same contract as every other field edit on this screen: the
+        // change is confirmed and undoable. It used to land silently.
+        let span = days == 7 ? "1\u{00A0}week" : "\(days)\u{00A0}day\(days == 1 ? "" : "s")"
+        onUndoable?("Postponed \u{201C}\(task.title)\u{201D} by \(span)") { [backlogService] in
+            backlogService.updateTask(snapshot)
         }
     }
 
@@ -368,6 +376,16 @@ final class BacklogScreenModel {
                 selectedTaskIds.insert(task.id)
                 selectionMode = true
             }
+        }
+    }
+
+    /// Enter multi-select with an empty set — the header's «Select»
+    /// verb. The context-menu path (`toggleSelection`) seeds the set
+    /// with the clicked row instead.
+    func enterSelection() {
+        Haptics.tap()
+        withAnimation(DS.Animation.motionAware(DS.Animation.standard, reduceMotion: reduceMotion)) {
+            selectionMode = true
         }
     }
 
@@ -410,7 +428,8 @@ final class BacklogScreenModel {
             }
         }
         exitSelection()
-        let label = "Deferred \(snapshots.count)\u{00A0}task\(snapshots.count == 1 ? "" : "s") by \(days)\u{00A0}day\(days == 1 ? "" : "s")"
+        let span = days == 7 ? "1\u{00A0}week" : "\(days)\u{00A0}day\(days == 1 ? "" : "s")"
+        let label = "Postponed \(snapshots.count)\u{00A0}task\(snapshots.count == 1 ? "" : "s") by \(span)"
         onUndoable?(label) { [backlogService] in
             for snapshot in snapshots {
                 backlogService.updateTask(snapshot)

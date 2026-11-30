@@ -104,9 +104,10 @@ struct BacklogProjectPicker: View {
             pillLabel
         }
         .buttonStyle(.plain)
-        .help(activeTitle.map { "Active project: \u{201C}\($0)\u{201D} — tap to switch" }
-              ?? "All tasks across every project — tap to focus on one")
-        .accessibilityLabel(activeTitle.map { "Active project \($0)" } ?? "All tasks")
+        .help(activeTitle.map { "Showing \u{201C}\($0)\u{201D} \u{2014} click to switch project" }
+              ?? "Showing every project \u{2014} click to focus on one")
+        .accessibilityLabel("Project")
+        .accessibilityValue(activeTitle ?? "All Tasks")
         .popover(isPresented: $isPopoverPresented, arrowEdge: .bottom) {
             popoverContent
                 .onAppear {
@@ -200,6 +201,7 @@ struct BacklogProjectPicker: View {
                 .keyboardShortcut(.cancelAction)
                 .opacity(0)
                 .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
         )
     }
 
@@ -215,12 +217,27 @@ struct BacklogProjectPicker: View {
             Image(systemName: "folder.badge.plus")
                 .font(.footnote)
                 .foregroundStyle(skin.accentColor)
-            TextField("New project name\u{2026}", text: $draftName)
+            TextField("New Project", text: $draftName)
                 .textFieldStyle(.plain)
                 .font(DS.Typography.body(skin: skin))
                 .foregroundStyle(skin.resolvedTextPrimary)
                 .focused($isDraftFocused)
                 .onSubmit(commitInlineCreate)
+            // The field's only commit path was an unannounced Return.
+            // The §6 machine cue appears once there is something to
+            // commit, and doubles as the pointer target.
+            if canCreate {
+                Button(action: commitInlineCreate) {
+                    Text("\u{23CE} Create")
+                        .font(DS.Typography.machineHint)
+                        .foregroundStyle(skin.resolvedTextTertiary)
+                        .fixedSize()
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Create the project and switch to it")
+                .accessibilityLabel("Create project")
+            }
         }
         .padding(.vertical, DS.Spacing.xxs)
     }
@@ -298,7 +315,7 @@ struct BacklogProjectPicker: View {
                 Image(systemName: isSelected ? "checkmark" : icon)
                     .font(.footnote)
                     .foregroundStyle(isSelected ? skin.accentColor : skin.resolvedTextSecondary)
-                    .frame(width: 16)
+                    .frame(width: DS.Size.iconLarge)
                 Text(title)
                     .font(.subheadline)
                     .foregroundStyle(skin.resolvedTextPrimary)
@@ -315,6 +332,8 @@ struct BacklogProjectPicker: View {
             )
         }
         .buttonStyle(.plain)
+        .help(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func isSelected(_ candidate: ActiveProject) -> Bool {

@@ -104,7 +104,8 @@ struct BacklogTombstones: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(completedToday.count)\u{00A0}tasks completed today, \(DS.formatMinutes(completedTotalMinutes)) total")
+                .help(showCompleted ? "Hide completed tasks" : "Show completed tasks")
+                .accessibilityLabel("\(completedToday.count)\u{00A0}task\(completedToday.count == 1 ? "" : "s") completed today, \(DS.formatMinutes(completedTotalMinutes)) total")
                 .accessibilityHint(showCompleted ? "Hide completed" : "Show completed")
 
                 if showCompleted {
@@ -136,11 +137,11 @@ struct BacklogTombstones: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(DS.Typography.body(skin: skin))
                     .foregroundStyle(skin.resolvedTextTertiary)
-                    .frame(width: 24, height: 24)
+                    .frame(width: DS.Size.chipHeight, height: DS.Size.chipHeight)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Restore task")
+            .help("Mark as not completed")
             .accessibilityLabel("Restore \u{201C}\(task.title)\u{201D}")
 
             Text(task.title)
@@ -148,6 +149,7 @@ struct BacklogTombstones: View {
                 .foregroundStyle(skin.resolvedTextTertiary)
                 .strikethrough()
                 .lineLimit(1)
+                .help(task.title)
 
             Spacer()
         }
@@ -183,14 +185,17 @@ struct BacklogTombstones: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(frozen.count) frozen tasks")
+                    .help(showFrozen ? "Hide frozen tasks" : "Show frozen tasks")
+                    .accessibilityLabel("\(frozen.count) frozen task\(frozen.count == 1 ? "" : "s")")
+                    .accessibilityHint(showFrozen ? "Hide frozen" : "Show frozen")
 
-                    Button("Unfreeze all") {
+                    Button("Unfreeze All") {
                         onUnfreezeAll()
                     }
                     .font(.footnote)
                     .buttonStyle(.plain)
                     .foregroundStyle(skin.accentColor)
+                    .help("Return every frozen task to the active list")
                 }
                 .padding(.horizontal, DS.Spacing.xs)
                 .padding(.vertical, DS.Spacing.xs)
@@ -221,11 +226,11 @@ struct BacklogTombstones: View {
                 Image(systemName: "snowflake")
                     .font(DS.Typography.body(skin: skin))
                     .foregroundStyle(skin.resolvedTextTertiary)
-                    .frame(width: 24, height: 24)
+                    .frame(width: DS.Size.chipHeight, height: DS.Size.chipHeight)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Unfreeze task")
+            .help("Unfreeze \u{2014} return to the active list")
             .accessibilityLabel("Unfreeze \u{201C}\(task.title)\u{201D}")
 
             Text(task.title)

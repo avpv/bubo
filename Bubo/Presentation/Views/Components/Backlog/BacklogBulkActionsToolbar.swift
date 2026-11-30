@@ -57,7 +57,7 @@ struct BacklogBulkActionsToolbar: View {
                     icon: "calendar.badge.plus",
                     enabled: hasSelection && canSchedule,
                     primary: true,
-                    help: "Run the optimizer on the unscheduled subset"
+                    help: "Find free slots for the unscheduled tasks"
                 ) {
                     onSchedule()
                 }
@@ -65,7 +65,7 @@ struct BacklogBulkActionsToolbar: View {
                     label: "+1d",
                     icon: "arrow.right",
                     enabled: hasSelection,
-                    help: "Push the deadline of every selected task forward by 1 day"
+                    help: "Postpone the deadline of every selected task by 1 day"
                 ) {
                     onDeferOneDay()
                 }
@@ -73,7 +73,7 @@ struct BacklogBulkActionsToolbar: View {
                     label: "+7d",
                     icon: "arrow.right.to.line",
                     enabled: hasSelection,
-                    help: "Push the deadline of every selected task forward by 1 week"
+                    help: "Postpone the deadline of every selected task by 1 week"
                 ) {
                     onDeferOneWeek()
                 }
@@ -92,7 +92,7 @@ struct BacklogBulkActionsToolbar: View {
                 segmentedBulkIconButton(
                     icon: "snowflake",
                     enabled: hasSelection,
-                    help: "Set aside every selected task — they leave the active list but stay in storage",
+                    help: "Freeze the selected tasks \u{2014} set aside under \u{201C}Frozen\u{201D} until you unfreeze them",
                     accessibilityLabel: "Freeze selected"
                 ) {
                     onFreeze()
@@ -101,7 +101,7 @@ struct BacklogBulkActionsToolbar: View {
                     icon: "trash",
                     enabled: hasSelection,
                     destructive: true,
-                    help: "Delete every selected task (undoable)",
+                    help: "Delete the selected tasks",
                     accessibilityLabel: "Delete selected"
                 ) {
                     onDelete()
@@ -140,7 +140,7 @@ struct BacklogBulkActionsToolbar: View {
             // without claiming a full divider.
             Rectangle()
                 .fill(skin.accentColor.opacity(DS.Opacity.softAccent))
-                .frame(height: 0.5)
+                .frame(height: DS.Border.thin)
         }
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
@@ -174,14 +174,16 @@ struct BacklogBulkActionsToolbar: View {
             )
             .padding(.horizontal, DS.Spacing.sm)
             .padding(.vertical, DS.Spacing.xxs)
-            .frame(minHeight: 22)
+            .frame(minHeight: DS.Size.chipHeight)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
         .opacity(enabled ? 1 : DS.Opacity.tertiaryText)
         .help(help)
-        .accessibilityLabel(label)
+        // The compact «+1d» / «+7d» glyph-labels are not words — the
+        // tooltip sentence is the control's real name for VoiceOver.
+        .accessibilityLabel(help)
     }
 
     /// Icon-only segment for the utility group (Freeze / Delete).
@@ -205,7 +207,7 @@ struct BacklogBulkActionsToolbar: View {
                         ? AnyShapeStyle(skin.resolvedDestructiveColor)
                         : AnyShapeStyle(skin.resolvedTextSecondary)
                 )
-                .frame(minWidth: 28, minHeight: 22)
+                .frame(minWidth: DS.Size.iconButton, minHeight: DS.Size.chipHeight)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
