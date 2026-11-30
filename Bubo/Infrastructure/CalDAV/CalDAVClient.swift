@@ -86,21 +86,11 @@ final class CalDAVClient: CalDAVFetching {
         // 1. Where is «me»? Ask the URL the user gave; if it doesn't
         // know (many servers answer only at the RFC 6764 well-known
         // path, and the user typically enters just the host), ask there.
-        var principalHref: String?
-        do {
-            principalHref = try await propfind(
-                url: baseURL, depth: "0",
-                props: "<D:current-user-principal/>",
-                username: username, password: password
-            ).compactMap(\.principalHref).first
-        } catch CalDAVError.httpStatus(let code) where code == 401 || code == 403 {
-            // The server is there and refused the credentials — a
-            // different path won't change that, and the caller needs
-            // to know it was the password, not the address.
-            throw CalDAVError.httpStatus(code)
-        } catch {
-            principalHref = nil
-        }
+        var principalHref = try? await propfind(
+            url: baseURL, depth: "0",
+            props: "<D:current-user-principal/>",
+            username: username, password: password
+        ).compactMap(\.principalHref).first
         if principalHref == nil,
            let wellKnown = Self.resolve(href: "/.well-known/caldav", against: baseURL) {
             principalHref = try await propfind(
@@ -253,57 +243,6 @@ final class CalDAVClient: CalDAVFetching {
             if !value.isEmpty { uids.insert(value) }
         }
         return uids
-    }
-}
-
-// MARK: - Server Locator
-
-/// Works out where an account's calendar server is from the email
-/// address alone, so nobody has to know or type a server URL. Pure —
-/// returns candidates in the order worth trying; the caller keeps the
-/// first one that answers.
-enum CalDAVServerLocator {
-
-    /// Providers whose calendar host can't be guessed from the mail
-    /// domain. Everything else falls through to the generic guesses.
-    static let knownHosts: [String: String] = [
-        "yandex.ru": "caldav.yandex.ru",
-        "yandex.com": "caldav.yandex.com",
-        "ya.ru": "caldav.yandex.ru",
-        "yandex.by": "caldav.yandex.ru",
-        "yandex.kz": "caldav.yandex.ru",
-        "icloud.com": "caldav.icloud.com",
-        "me.com": "caldav.icloud.com",
-        "mac.com": "caldav.icloud.com",
-        "mail.ru": "calendar.mail.ru",
-        "fastmail.com": "caldav.fastmail.com",
-        "fastmail.fm": "caldav.fastmail.com",
-        "yahoo.com": "caldav.calendar.yahoo.com",
-        "gmx.com": "caldav.gmx.com",
-        "gmx.de": "caldav.gmx.net",
-        "gmx.net": "caldav.gmx.net",
-        "posteo.de": "posteo.de:8443",
-        "mailbox.org": "dav.mailbox.org",
-        "zoho.com": "calendar.zoho.com",
-    ]
-
-    static func candidates(forEmail email: String) -> [URL] {
-        let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard let at = trimmed.lastIndex(of: "@") else { return [] }
-        let domain = String(trimmed[trimmed.index(after: at)...])
-        guard !domain.isEmpty, !domain.contains(" ") else { return [] }
-
-        var hosts: [String] = []
-        if let known = knownHosts[domain] { hosts.append(known) }
-        // The two conventional spellings, then the domain itself (the
-        // client asks its RFC 6764 well-known path).
-        hosts += ["caldav.\(domain)", "calendar.\(domain)", domain]
-
-        var seen: Set<String> = []
-        return hosts.compactMap { host in
-            guard seen.insert(host).inserted else { return nil }
-            return URL(string: "https://\(host)")
-        }
     }
 }
 

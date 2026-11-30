@@ -10,13 +10,6 @@ struct CalendarsTabView: View {
     @Environment(SettingsViewModel.self) var viewModel
     @Environment(ReminderService.self) var reminderService
     @Environment(CalDAVVerificationService.self) var calDAVVerifier
-    @State private var signInAccount = ""
-    @State private var signInEmail = ""
-    @State private var signInPassword = ""
-    /// Accounts Bubo can sign in to — read once per appearance (the
-    /// lookup opens an EventKit connection; not something to repeat on
-    /// every keystroke in the fields below).
-    @State private var serverAccountList: [String] = []
     @Environment(\.activeSkin) private var skin
 
     var body: some View {
@@ -39,10 +32,6 @@ struct CalendarsTabView: View {
             if viewModel.appleCalendarAccessGranted && viewModel.availableAppleCalendars.isEmpty {
                 viewModel.loadAppleCalendars()
             }
-            if viewModel.appleCalendarAccessGranted {
-                serverAccountList = AppleCalendarService.shared.serverAccountNames()
-                prefillSignIn(serverAccountList)
-            }
         }
         // Auto-sync calendar events once access is granted — without this, the
         // popover stays empty until the next 5-minute sync-timer tick even
@@ -61,108 +50,86 @@ struct CalendarsTabView: View {
         }
     }
 
-    // MARK: - Instant updates (direct sign-in)
+    // MARK: - Server check
 
-    /// One-step sign-in to a calendar account so Bubo hears about
-    /// cancelled meetings straight from the account instead of waiting
-    /// for macOS. Deliberately free of mechanism: no server address, no
-    /// protocol names — the account, the email, the password. Hidden
-    /// entirely when the Mac has no account Bubo could sign in to.
+    /// Bubo's own read-only check against the account's CalDAV server.
+    /// macOS fetches server calendars on its own schedule and can lag
+    /// far behind (or wait until Calendar is opened); with this set up
+    /// Bubo asks the server directly which events still exist, hides
+    /// the ones deleted there and announces them — without waiting for
+    /// macOS. Nothing is written to the server or to Apple Calendar.
     @ViewBuilder
     private var serverCheckSection: some View {
-        let accounts = serverAccountList
-        if calDAVVerifier.isConnected {
-            Section {
-                LabeledContent("Account") {
-                    Text(calDAVVerifier.accountName)
-                        .foregroundStyle(skin.resolvedTextSecondary)
-                }
-                LabeledContent("Status") {
-                    Text(instantUpdatesStatus)
-                        .foregroundStyle(calDAVVerifier.lastError == nil
-                            ? skin.resolvedTextSecondary
-                            : skin.resolvedWarningColor)
-                }
-                Button("Sign Out") {
-                    calDAVVerifier.disconnect()
-                    signInPassword = ""
-                }
-            } header: {
-                Text("Instant Updates")
-            } footer: {
-                Text("Bubo checks this account directly, so a cancelled meeting leaves your timeline within minutes and you get a notification.")
+        @Bindable var calDAVVerifier = calDAVVerifier
+        Section {
+            Toggle(isOn: $calDAVVerifier.isEnabled) {
+                Text("Check events with the calendar server")
+                    .fontWeight(.regular)
             }
-        } else if !accounts.isEmpty {
-            Section {
-                if accounts.count > 1 {
-                    Picker("Account", selection: $signInAccount) {
-                        ForEach(accounts, id: \.self) { Text($0).tag($0) }
+            .toggleStyle(.switch)
+
+            if calDAVVerifier.isEnabled {
+                TextField(
+                    "Server URL",
+                    text: $calDAVVerifier.serverURLString,
+                    prompt: Text(CalDAVVerificationService.serverURLExample)
+                )
+                .autocorrectionDisabled()
+
+                TextField(
+                    "Username",
+                    text: $calDAVVerifier.username,
+                    prompt: Text("name@example.com")
+                )
+                .autocorrectionDisabled()
+
+                SecureField("App password", text: $calDAVVerifier.appPassword)
+
+                // One Calendar account, so same-named calendars in other
+                // accounts are never touched.
+                Picker("Calendar account", selection: $calDAVVerifier.accountName) {
+                    Text("Select Account").tag("")
+                    ForEach(viewModel.appleCalendarsByAccount, id: \.account) { group in
+                        Text(group.account).tag(group.account)
                     }
                 }
-                TextField("Email", text: $signInEmail, prompt: Text("name@example.com"))
-                    .autocorrectionDisabled()
-                    .textContentType(.username)
-                SecureField("Password", text: $signInPassword)
-                    .textContentType(.password)
-                    .onSubmit(signIn)
 
                 HStack {
-                    Button(action: signIn) {
-                        if calDAVVerifier.isConnecting {
-                            ProgressView().controlSize(.small)
-                            Text("Signing In\u{2026}")
+                    Button {
+                        Task { await calDAVVerifier.verifyNow() }
+                    } label: {
+                        if calDAVVerifier.isVerifying {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("Checking\u{2026}")
                         } else {
-                            Text("Sign In")
+                            Label("Check Now", systemImage: "arrow.triangle.2.circlepath")
                         }
                     }
-                    .disabled(calDAVVerifier.isConnecting
-                        || signInEmail.trimmingCharacters(in: .whitespaces).isEmpty
-                        || signInPassword.isEmpty)
+                    .controlSize(.small)
+                    .disabled(calDAVVerifier.isVerifying)
+
                     Spacer()
+
+                    if let error = calDAVVerifier.lastError {
+                        Text(error)
+                            .font(.footnote)
+                            .foregroundStyle(skin.resolvedDestructiveColor)
+                    } else if calDAVVerifier.lastVerification != nil {
+                        Text(calDAVVerifier.ghostKeys.isEmpty
+                            ? "All events confirmed on the server"
+                            : (calDAVVerifier.ghostKeys.count == 1
+                                ? "1 event deleted on the server \u{2014} hidden"
+                                : "\(calDAVVerifier.ghostKeys.count) events deleted on the server \u{2014} hidden"))
+                            .font(.footnote)
+                            .foregroundStyle(skin.resolvedTextSecondary)
+                    }
                 }
-
-                if let problem = calDAVVerifier.connectionError {
-                    Text(problem)
-                        .font(.footnote)
-                        .foregroundStyle(skin.resolvedWarningColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            } header: {
-                Text("Instant Updates")
-            } footer: {
-                Text("Optional. Sign in to your calendar account and Bubo will notice cancelled meetings within minutes, even when the Calendar app is closed. Your password is stored in the Keychain and is only used to read your calendar.")
             }
-        }
-    }
-
-    private var instantUpdatesStatus: String {
-        if calDAVVerifier.isVerifying { return "Checking\u{2026}" }
-        if calDAVVerifier.lastError != nil {
-            return "Couldn\u{2019}t check just now \u{2014} will try again"
-        }
-        guard let checked = calDAVVerifier.lastVerification else { return "Connected" }
-        return "Up to date \u{00B7} checked \(checked.formatted(date: .omitted, time: .shortened))"
-    }
-
-    private func signIn() {
-        let account = signInAccount.isEmpty ? (serverAccountList.first ?? "") : signInAccount
-        let email = signInEmail
-        let password = signInPassword
-        Task {
-            if await calDAVVerifier.connect(account: account, email: email, password: password) {
-                signInPassword = ""
-            }
-        }
-    }
-
-    /// First account selected; the email pre-filled when the account's
-    /// own name already is one (macOS often titles accounts that way).
-    private func prefillSignIn(_ accounts: [String]) {
-        if signInAccount.isEmpty || !accounts.contains(signInAccount) {
-            signInAccount = accounts.first ?? ""
-        }
-        if signInEmail.isEmpty, signInAccount.contains("@") {
-            signInEmail = signInAccount
+        } header: {
+            Text("Server Check")
+        } footer: {
+            Text("Bubo asks the account\u{2019}s CalDAV server every 10 minutes which events still exist, hides the ones deleted there and notifies you \u{2014} without waiting for macOS to sync. Read-only: nothing is changed on the server or in Apple Calendar. Use an app password; it is stored in the Keychain.")
         }
     }
 

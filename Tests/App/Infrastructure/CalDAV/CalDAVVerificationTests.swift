@@ -280,23 +280,4 @@ final class CalDAVGhostComputationTests: XCTestCase {
         XCTAssertEqual(ghosts, ["apple_gone_1"])
     }
 
-
-    // MARK: - Server locator
-
-    func testKnownProviderComesFirst() {
-        let hosts = CalDAVServerLocator.candidates(forEmail: " User@Yandex.ru ").map(\.host)
-        XCTAssertEqual(hosts.first, "caldav.yandex.ru")
-        XCTAssertTrue(hosts.contains("yandex.ru"), "the mail domain itself is tried last")
-    }
-
-    func testUnknownDomainGetsTheConventionalGuesses() {
-        let hosts = CalDAVServerLocator.candidates(forEmail: "me@example.org").map(\.host)
-        XCTAssertEqual(hosts, ["caldav.example.org", "calendar.example.org", "example.org"])
-    }
-
-    func testNotAnEmailYieldsNoCandidates() {
-        XCTAssertTrue(CalDAVServerLocator.candidates(forEmail: "just-a-name").isEmpty)
-        XCTAssertTrue(CalDAVServerLocator.candidates(forEmail: "name@").isEmpty)
-    }
-
 }

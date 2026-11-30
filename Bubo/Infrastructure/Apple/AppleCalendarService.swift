@@ -136,17 +136,6 @@ class AppleCalendarService {
         }
     }
 
-    /// Titles of the accounts whose calendars live on a calendar server
-    /// Bubo can sign in to directly (CalDAV-type sources: Yandex,
-    /// iCloud, Fastmail, self-hosted and the like). Local, subscribed,
-    /// birthday and Exchange sources are left out.
-    func serverAccountNames() -> [String] {
-        let names = freshReadStore().sources
-            .filter { $0.sourceType == .calDAV }
-            .map(\.title)
-        return Array(Set(names)).sorted()
-    }
-
     /// List calendars grouped by account name.
     func listCalendarsByAccount() -> [(account: String, calendars: [CalendarInfo])] {
         let all = listCalendars()
