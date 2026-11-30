@@ -440,7 +440,7 @@ struct EditTaskView: View {
                                         }
                                     }
                                 }
-                                .toggleStyle(.switch)
+                                .toggleStyle(.checkbox)
                                 .controlSize(.small)
 
                                 if isRecurring {

@@ -198,6 +198,9 @@ struct EmojiPickerView: View {
 /// A button that shows the emoji picker popover and inserts selected emoji into a text binding.
 struct EmojiPickerButton: View {
     @Binding var text: String
+    /// Insertion point (UTF-16 offset) mirrored from the editor. nil =
+    /// no editor caret available; the emoji is appended.
+    var caret: Binding<Int>? = nil
     @State private var showPicker = false
     @Environment(\.activeSkin) private var skin
 
@@ -214,7 +217,19 @@ struct EmojiPickerButton: View {
         .accessibilityLabel("Insert emoji")
         .popover(isPresented: $showPicker, arrowEdge: .bottom) {
             EmojiPickerView { emoji in
-                text.append(emoji)
+                // At the cursor, not at the end of the notes: an emoji
+                // picked mid-sentence used to land after the last line.
+                if let caret {
+                    let current = text as NSString
+                    let location = min(max(caret.wrappedValue, 0), current.length)
+                    text = current.replacingCharacters(
+                        in: NSRange(location: location, length: 0),
+                        with: emoji
+                    )
+                    caret.wrappedValue = location + (emoji as NSString).length
+                } else {
+                    text.append(emoji)
+                }
             }
         }
     }

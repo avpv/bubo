@@ -13,15 +13,19 @@ extension CommandPalette {
     func handleSubmit() {
         if let composed = composedRequest, showPowerMode {
             runRequest(composed)
-        } else if selectedIndex >= visibleItems.count,
-                  selectedIndex - visibleItems.count < keyboardEvents.count {
-            // The cursor is on an event search result — open it.
-            let event = keyboardEvents[selectedIndex - visibleItems.count]
-            Haptics.tap()
-            onOpenEvent?(event)
-            onDismiss()
-        } else if !visibleItems.isEmpty {
-            runRequest(visibleItems[min(selectedIndex, visibleItems.count - 1)].request)
+        } else if let row = selectedRow {
+            // ↩ activates whatever row the cursor is on — suggestion,
+            // event result, or catalogue preset.
+            switch row {
+            case .suggestion(let item):
+                runRequest(item.request)
+            case .event(let event):
+                Haptics.tap()
+                onOpenEvent?(event)
+                onDismiss()
+            case .preset(_, let request):
+                runRequest(request)
+            }
         } else if !searchText.isEmpty {
             askAI(searchText)
         }
@@ -203,8 +207,20 @@ extension CommandPalette {
         Group {
             Button("Power mode") {
                 withAnimation(DS.Animation.quick) {
-                    if !showPowerMode, let top = visibleItems.first {
-                        composedRequest = top.request
+                    // ⌥E customises the row under the cursor (falling
+                    // back to the top suggestion when the cursor is on
+                    // an event, which has no plan to customise).
+                    if !showPowerMode {
+                        switch selectedRow {
+                        case .suggestion(let item)?:
+                            composedRequest = item.request
+                        case .preset(_, let request)?:
+                            composedRequest = request
+                        default:
+                            if let top = visibleItems.first {
+                                composedRequest = top.request
+                            }
+                        }
                     }
                     showPowerMode.toggle()
                 }

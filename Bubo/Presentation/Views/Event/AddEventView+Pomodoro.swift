@@ -44,7 +44,10 @@ extension AddEventView {
                 }
             }
         }
-        .toggleStyle(.switch)
+        // Checkbox like every other form boolean (HIG: switches are
+        // for settings that take effect immediately; a form field
+        // waits for Save).
+        .toggleStyle(.checkbox)
         .controlSize(.small)
         .accessibilityHint("Splits this event into work and break intervals")
     }

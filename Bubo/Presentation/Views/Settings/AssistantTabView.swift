@@ -20,6 +20,7 @@ struct AssistantTabView: View {
     /// Dropping stale tasks deletes them with no undo surface in the
     /// Settings window — confirmed first.
     @State private var confirmingStaleDrop = false
+    @State private var confirmingKeyRemoval = false
 
     // Native grouped Form — same Settings.app vocabulary as
     // `GeneralTabView`; the mode descriptions live in section footers.
@@ -150,6 +151,8 @@ struct AssistantTabView: View {
                     }
                 }
                 .textFieldStyle(.plain)
+                // Return saves — the field used to swallow it.
+                .onSubmit(saveAPIKey)
                 .font(.system(.body, design: .monospaced))
                 .padding(DS.Spacing.sm)
                 .background(skin.resolvedPlatterMaterial.opacity(DS.Opacity.half))
@@ -168,24 +171,29 @@ struct AssistantTabView: View {
             }
 
             HStack(spacing: DS.Spacing.sm) {
-                Button("Save") {
-                    agentService.ownAPIKey = apiKeyInput
-                    showSaved = true
-                    Haptics.tap()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                        showSaved = false
-                    }
-                }
+                Button("Save", action: saveAPIKey)
                 .buttonStyle(.action(role: .primary, size: .compact))
                 .disabled(apiKeyInput.trimmingCharacters(in: .whitespaces).isEmpty)
 
                 if agentService.hasOwnAPIKey {
-                    Button("Remove Key") {
-                        apiKeyInput = ""
-                        agentService.ownAPIKey = ""
-                        Haptics.tap()
+                    Button("Remove Key\u{2026}") {
+                        confirmingKeyRemoval = true
                     }
                     .buttonStyle(.action(role: .destructive, size: .compact))
+                    .confirmationDialog(
+                        "Remove the API key?",
+                        isPresented: $confirmingKeyRemoval,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Remove Key", role: .destructive) {
+                            apiKeyInput = ""
+                            agentService.ownAPIKey = ""
+                            Haptics.tap()
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("The key is deleted from your Keychain. The assistant stops working in this mode until you add a key again.")
+                    }
                 }
 
                 if showSaved {
@@ -204,6 +212,18 @@ struct AssistantTabView: View {
                     .font(.footnote.weight(.regular))
                     .foregroundStyle(skin.resolvedTextPrimary)
             }
+        }
+    }
+
+    private func saveAPIKey() {
+        let trimmed = apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        apiKeyInput = trimmed
+        agentService.ownAPIKey = trimmed
+        showSaved = true
+        Haptics.tap()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            showSaved = false
         }
     }
 

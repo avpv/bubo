@@ -58,9 +58,17 @@ struct WorkingDaysPicker: View {
         ) {
             toggle(weekday)
         }
-        .accessibilityLabel(label)
+        .accessibilityLabel(Self.fullName(of: weekday, fallback: label))
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
         .help(isOn && selection.count == 1 ? "At least one working day must stay selected" : "")
+    }
+
+    /// «Monday», not «Mon», for VoiceOver. `weekday` is a
+    /// `Calendar.weekday` integer (1 = Sunday).
+    private static func fullName(of weekday: Int, fallback: String) -> String {
+        let names = Calendar.current.weekdaySymbols
+        guard (1...names.count).contains(weekday) else { return fallback }
+        return names[weekday - 1]
     }
 
     private func toggle(_ weekday: Int) {

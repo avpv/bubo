@@ -86,7 +86,7 @@ extension CommandPalette {
                     ActionableResolution(title: "Plan tomorrow instead", modifier: OptimizationRequest(.horizon(.tomorrow)))
                 ]
                 withAnimation(DS.Animation.quick) {
-                    phase = .failed(message: "Undone \u{2014} nothing changed. Try again with:", resolutions: resolutions)
+                    phase = .undone(resolutions: resolutions)
                 }
             }
             .buttonStyle(.action(role: .secondary, size: .compact))
@@ -96,11 +96,22 @@ extension CommandPalette {
         .padding(.vertical, DS.Spacing.xl)
     }
 
-    func failedView(_ message: String, resolutions: [ActionableResolution]) -> some View {
+    /// Neutral «you undid it» screen: same layout as the failure view,
+    /// without its warning glyph and tone — undoing is the user's own
+    /// choice, not something that went wrong.
+    func undoneView(resolutions: [ActionableResolution]) -> some View {
+        failedView(
+            "Undone. Your schedule is back as it was.",
+            resolutions: resolutions,
+            isUndo: true
+        )
+    }
+
+    func failedView(_ message: String, resolutions: [ActionableResolution], isUndo: Bool = false) -> some View {
         VStack(spacing: DS.Spacing.md) {
-            Image(systemName: "exclamationmark.triangle.fill")
+            Image(systemName: isUndo ? "arrow.uturn.backward.circle" : "exclamationmark.triangle.fill")
                 .font(.title3)
-                .foregroundStyle(skin.resolvedWarningColor)
+                .foregroundStyle(isUndo ? skin.resolvedTextSecondary : skin.resolvedWarningColor)
             Text(message)
                 .font(.subheadline.weight(.regular))
                 .multilineTextAlignment(.center)
@@ -111,6 +122,11 @@ extension CommandPalette {
             
             if !resolutions.isEmpty {
                 VStack(spacing: DS.Spacing.xs) {
+                    if isUndo {
+                        Text("Try again with a change:")
+                            .font(.footnote)
+                            .foregroundStyle(skin.resolvedTextSecondary)
+                    }
                     ForEach(resolutions) { res in
                         Button(res.title) {
                             var newReq = lastExecutedRequest ?? composedRequest ?? OptimizationRequest()

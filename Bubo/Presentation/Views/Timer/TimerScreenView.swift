@@ -239,7 +239,7 @@ struct TimerScreenView: View {
                             .foregroundStyle(isPinned ? skinAccent : skin.resolvedTextSecondary)
                     }
                     .buttonStyle(.borderless)
-                    .help(isPinned ? "Unpin window" : "Pin on top")
+                    .help(isPinned ? "Close the floating timer" : "Keep the timer on top in its own window")
                     .accessibilityLabel(isPinned ? "Unpin timer window" : "Pin timer window on top")
                     })
             )
@@ -307,6 +307,18 @@ struct TimerScreenView: View {
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(statusLabel(now))
                         .accessibilityValue(ended ? "" : spokenRemaining(components))
+                        // VoiceOver twin of the sideways drag: increment
+                        // / decrement moves the end time by 5 minutes
+                        // through the same host callback (a no-op when
+                        // the timer can't be adjusted).
+                        .accessibilityAdjustableAction { direction in
+                            guard canScrub(now: now), let onAdjustEndDate else { return }
+                            switch direction {
+                            case .increment: onAdjustEndDate(event, quickAdjustMinutes)
+                            case .decrement: onAdjustEndDate(event, -quickAdjustMinutes)
+                            @unknown default: break
+                            }
+                        }
                     }
                     .scaleEffect(scrubArmed ? 1.03 : 1.0)
                     .animation(skin.resolvedMicroAnimation, value: scrubArmed)
@@ -324,6 +336,13 @@ struct TimerScreenView: View {
                     // place a pointer user can learn they exist.
                     .help(scrubHelp(now: now))
                     .staggeredEntrance(index: 0)
+
+                    // Visible twins of the ring's drag gestures — the
+                    // drags stay as the fast path, but a verb needs
+                    // pixels of its own (a tooltip is not an affordance).
+                    if canScrub(now: now) {
+                        adjustControls(now: now)
+                    }
 
                     // Pomodoro segment indicator — round number and work/break status.
                     // Prefers the pomodoroConfig-driven phase for single-event
@@ -473,6 +492,47 @@ struct TimerScreenView: View {
             && !event.isRecurring
             && (event.eventType == .standard || event.eventType == .pomodoro)
             && isInProgress(now)
+    }
+
+    /// Step used by the visible −/+ and Pause controls and by the
+    /// VoiceOver adjustable action.
+    private var quickAdjustMinutes: Int { 5 }
+
+    /// Quiet chip row under the ring: «− 5 min» / «+ 5 min» move the
+    /// end time, «Pause 5 min» shifts the whole session — each through
+    /// the SAME host callback its drag gesture commits to, so clamps,
+    /// toasts and undo behave identically. Secondary voice only (§1):
+    /// the screen keeps its single primary.
+    @ViewBuilder
+    private func adjustControls(now: Date) -> some View {
+        HStack(spacing: DS.Spacing.sm) {
+            if let onAdjustEndDate {
+                ChipButton(variant: .quiet, icon: "minus", title: "\(quickAdjustMinutes)\u{00A0}min") {
+                    Haptics.tap()
+                    onAdjustEndDate(event, -quickAdjustMinutes)
+                }
+                // The host floors the end at «now + 1 min»; don't offer
+                // a step that would be swallowed by that clamp.
+                .disabled(secondsUntilEnd(now) <= (quickAdjustMinutes + 1) * 60)
+                .help("End \(quickAdjustMinutes) minutes sooner")
+                .accessibilityLabel("End \(quickAdjustMinutes) minutes sooner")
+
+                ChipButton(variant: .quiet, icon: "plus", title: "\(quickAdjustMinutes)\u{00A0}min") {
+                    Haptics.tap()
+                    onAdjustEndDate(event, quickAdjustMinutes)
+                }
+                .help("End \(quickAdjustMinutes) minutes later")
+                .accessibilityLabel("End \(quickAdjustMinutes) minutes later")
+            }
+            if let onShiftSchedule {
+                ChipButton(variant: .quiet, icon: "pause", title: "Pause \(quickAdjustMinutes)\u{00A0}min") {
+                    Haptics.tap()
+                    onShiftSchedule(event, quickAdjustMinutes)
+                }
+                .help("Pause: shift the whole session \(quickAdjustMinutes) minutes later (you can undo)")
+                .accessibilityLabel("Pause for \(quickAdjustMinutes) minutes")
+            }
+        }
     }
 
     /// Hover copy for the ring — names only the gestures that are

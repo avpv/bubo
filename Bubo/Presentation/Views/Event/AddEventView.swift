@@ -43,6 +43,10 @@ struct AddEventView: View {
     @State var selectedColorTag: EventColorTag? = nil
     @State var contextTag = ""
     @State var showMoreOptions = false
+    /// Caret position inside the notes editor — lets the emoji picker
+    /// insert at the cursor. Starts past the end (clamped on use).
+    @State var notesCaret = Int.max
+    @State var confirmingDiscardEdits = false
 
     // MARK: - Pomodoro state
 
@@ -92,10 +96,31 @@ struct AddEventView: View {
     /// single closure guarantees Escape, ⌫-click on Back, and Cancel all
     /// behave identically (HIG sheets: dismissal is predictable).
     private func cancelAndDismiss() {
+        // Editing has no draft to fall back on — changed fields would
+        // vanish with one Esc. Ask, but only when something changed.
+        if isEditing, hasEditedExistingEvent {
+            confirmingDiscardEdits = true
+            return
+        }
         if hasUnsavedChanges && !isEditing {
             saveDraft()
         }
         onDismiss()
+    }
+
+    /// True when the visible core fields no longer match the event
+    /// being edited. Compared against the event itself (the values
+    /// `onAppear` loads), so an untouched form never asks.
+    private var hasEditedExistingEvent: Bool {
+        guard let event = editingEvent else { return false }
+        let originalMinutes = event.endDate.timeIntervalSince(event.startDate) / 60
+        return title != event.title
+            || date != event.startDate
+            || duration != originalMinutes
+            || location != (event.location ?? "")
+            || description != (event.description ?? "")
+            || selectedColorTag != event.colorTag
+            || contextTag != (event.context ?? "")
     }
 
     private var eventEndDate: Date {
@@ -264,7 +289,7 @@ struct AddEventView: View {
                     }
 
                     // Find Best Time (optimizer suggestion)
-                    if !isEditing, !isExternal, isTitleValid, let optimizerService {
+                    if !isEditing, !isExternal, isTitleValid, bestTimeHorizon != nil, let optimizerService {
                         sectionBlock {
                             findBestTimeSection(optimizerService)
                                 .padding(DS.Spacing.md)
@@ -410,10 +435,10 @@ struct AddEventView: View {
                                 SkinSeparator()
 
                                 HStack(alignment: .top, spacing: DS.Spacing.sm) {
-                                    FormattableTextView(text: $description, prompt: "Add notes or an agenda", promptStyle: skin.resolvedTextSecondary)
+                                    FormattableTextView(text: $description, prompt: "Add notes or an agenda", promptStyle: skin.resolvedTextSecondary, caret: $notesCaret)
                                         .frame(minHeight: 60, maxHeight: 160)
 
-                                    EmojiPickerButton(text: $description)
+                                    EmojiPickerButton(text: $description, caret: $notesCaret)
                                         .padding(.top, DS.Spacing.xxs)
                                 }
                             }
@@ -559,6 +584,14 @@ struct AddEventView: View {
             .skinBarBackground(skin)
         }
         .frame(width: DS.Popover.width, height: DS.Popover.height)
+        .confirmationDialog(
+            "Discard your changes?",
+            isPresented: $confirmingDiscardEdits,
+            titleVisibility: .visible
+        ) {
+            Button("Discard Changes", role: .destructive) { onDismiss() }
+            Button("Keep Editing", role: .cancel) {}
+        }
         .onAppear {
             availableCalendars = AppleCalendarService.shared.listCalendars()
             selectedCalendarId = AppleCalendarService.shared.defaultCalendarId ?? availableCalendars.first?.id ?? ""

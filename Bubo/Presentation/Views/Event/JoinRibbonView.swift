@@ -49,6 +49,9 @@ struct JoinRibbonView: View {
                 } label: {
                     Text("Reopen Alert")
                         .font(.footnote.weight(.regular))
+                        // The verb never compresses — a long meeting
+                        // name truncates instead (§10).
+                        .fixedSize()
                         .foregroundStyle(skin.accentColor)
                         .padding(.horizontal, DS.Spacing.md)
                         .padding(.vertical, DS.Spacing.xxs)
@@ -58,7 +61,7 @@ struct JoinRibbonView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Bring the full-screen reminder back if \(event.meetingServiceName ?? "the meeting") hasn\u{2019}t opened yet")
-                .accessibilityLabel("Re-show full-screen alert")
+                .accessibilityLabel("Reopen the full-screen alert")
 
                 Button {
                     Haptics.tap()

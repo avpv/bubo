@@ -138,6 +138,13 @@ struct ToastOverlay: View {
                         }
                         .buttonStyle(.plain)
                         .fixedSize()
+                        // ⌘Z is where every Mac user's hand goes after a
+                        // mistake. The chord lives on the visible button,
+                        // so it exists only while an undoable toast is on
+                        // screen and never shadows text-field undo at
+                        // any other time.
+                        .keyboardShortcut("z", modifiers: .command)
+                        .help("Undo (\u{2318}Z)")
                         .accessibilityLabel("Undo")
                     }
                 }

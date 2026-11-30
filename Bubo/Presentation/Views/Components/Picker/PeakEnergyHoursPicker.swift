@@ -43,7 +43,9 @@ struct PeakEnergyHoursPicker: View {
         ) {
             toggle(hour)
         }
-        .accessibilityLabel("\(hour):00")
+        // Chips stay compact («9:00»); VoiceOver gets the full clock
+        // reading in the user's 12/24-hour format («9:00 AM»).
+        .accessibilityLabel(DS.hourLabel(hour))
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
         // The lone selected chip ignores clicks by design — say why
         // instead of reading as a dead control.

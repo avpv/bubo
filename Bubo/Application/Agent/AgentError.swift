@@ -13,7 +13,7 @@ enum AgentError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noAPIKey: "No API key configured. Add your DeepSeek API key in Settings → AI Assistant."
+        case .noAPIKey: "No API key configured. Add your DeepSeek API key in Settings → Assistant."
         case .encoding: "Failed to encode request."
         case .network(let msg): "Network error: \(msg)"
         case .api(let msg): "API error: \(msg)"

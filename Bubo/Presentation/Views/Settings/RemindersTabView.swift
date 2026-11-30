@@ -72,7 +72,7 @@ struct RemindersTabView: View {
                 Toggle("Full-screen alert", isOn: $settings.showFullScreenAlert)
                 Toggle("System notification", isOn: $settings.showSystemNotification)
             } header: {
-                Text("Notification Types")
+                Text("Alert Types")
             } footer: {
                 // The warning speaks only when it applies (PRINCIPLES §5:
                 // a permanent caution is noise) and names the consequence.

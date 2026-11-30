@@ -176,7 +176,7 @@ struct CustomSkinsSection: View {
             .foregroundStyle(skin.resolvedTextSecondary)
             .help("Import one or more skin .json files")
         }
-        .alert("Import failed", isPresented: .init(
+        .alert("Some skins weren\u{2019}t imported", isPresented: .init(
             get: { importError != nil },
             set: { if !$0 { importError = nil } }
         )) {
@@ -222,8 +222,14 @@ struct CustomSkinsSection: View {
             }
         }
 
+        let failedCount = panel.urls.count - importedCount
         if importedCount == 0 {
-            importError = "Could not read the skin file. Make sure it is a valid skin .json file."
+            importError = panel.urls.count == 1
+                ? "That file isn\u{2019}t a valid skin .json file."
+                : "None of the \(panel.urls.count) files is a valid skin .json file."
+        } else if failedCount > 0 {
+            // Partial failures used to pass silently.
+            importError = "Imported \(importedCount) of \(panel.urls.count) skins. \(failedCount) \(failedCount == 1 ? "file isn\u{2019}t" : "files aren\u{2019}t") a valid skin .json file."
         }
     }
 }
@@ -497,7 +503,7 @@ struct CloudSyncStatusSection: View {
             }
 
             if viewModel.isRestartPending {
-                Label("Restart Bubo to apply the change.", systemImage: "arrow.triangle.2.circlepath")
+                Label("Quit and reopen Bubo to apply this change.", systemImage: "arrow.triangle.2.circlepath")
                     .foregroundStyle(skin.resolvedWarningColor)
             }
 
@@ -568,10 +574,33 @@ struct GeneralTabView: View {
                     Text("15 minutes").tag(15)
                     Text("30 minutes").tag(30)
                 } label: {
-                    Label("Refresh interval", systemImage: "arrow.clockwise")
+                    Label("Refresh calendars every", systemImage: "arrow.clockwise")
+                }
+
+                if let lastSync = reminderService.lastSyncDate {
+                    LabeledContent {
+                        Text(lastSync.formatted(date: .abbreviated, time: .shortened))
+                    } label: {
+                        Label("Last refresh", systemImage: "clock.arrow.circlepath")
+                    }
+                }
+
+                if reminderService.isUsingCache {
+                    Label("Showing saved data \u{2014} the last refresh didn\u{2019}t finish.", systemImage: "internaldrive")
+                        .foregroundStyle(skin.resolvedWarningColor)
+                }
+
+                if reminderService.isStale {
+                    Label("Refresh has stalled \u{2014} events may be out of date.", systemImage: "exclamationmark.arrow.circlepath")
+                        .foregroundStyle(skin.resolvedWarningColor)
+                }
+
+                // The fix sits next to the diagnosis (PRINCIPLES §5).
+                Button("Refresh Now") {
+                    reminderService.syncNow()
                 }
             } header: {
-                Text("Refresh")
+                Text("Calendar Refresh")
             }
 
             Section {
@@ -593,7 +622,7 @@ struct GeneralTabView: View {
                             Text(mode.displayName).tag(mode)
                         }
                     } label: {
-                        Label("Count mode", systemImage: "list.number")
+                        Label("Count events in", systemImage: "list.number")
                     }
 
                     if settings.badgeCountMode == .timeWindow {
@@ -601,54 +630,18 @@ struct GeneralTabView: View {
                             value: $settings.badgeTimeWindowHours,
                             in: 1...ReminderService.fetchWindowDays * 24
                         ) {
-                            Label("Time window: \(settings.badgeTimeWindowHours)\u{00A0}h", systemImage: "clock")
+                            Label("Next \(settings.badgeTimeWindowHours)\u{00A0}\(settings.badgeTimeWindowHours == 1 ? "hour" : "hours")", systemImage: "clock")
                         }
                     }
                 }
             } header: {
-                Text("Event Counter Badge")
-            }
-
-            Section {
-                if let lastSync = reminderService.lastSyncDate {
-                    LabeledContent {
-                        Text(lastSync.formatted())
-                    } label: {
-                        Label("Last refresh", systemImage: "clock.arrow.circlepath")
-                    }
+                Text("Menu Bar Badge")
+            } footer: {
+                if settings.showBadgeCount {
+                    Text(settings.badgeCountMode == .timeWindow
+                        ? "The number next to the owl counts events that start within the time window."
+                        : "The number next to the owl counts the events still ahead of you today.")
                 }
-
-                LabeledContent {
-                    Text("\(reminderService.upcomingEvents.count)")
-                        .monospacedDigit()
-                } label: {
-                    Label("Calendar events", systemImage: "calendar")
-                }
-
-                LabeledContent {
-                    Text("\(reminderService.localEvents.count)")
-                        .monospacedDigit()
-                } label: {
-                    Label("Local events", systemImage: "tray")
-                }
-
-                if reminderService.isUsingCache {
-                    Label("Using cached data", systemImage: "internaldrive")
-                        .foregroundStyle(skin.resolvedWarningColor)
-                }
-
-                if reminderService.isStale {
-                    Label("Sync stalled — data may be outdated", systemImage: "exclamationmark.arrow.circlepath")
-                        .foregroundStyle(skin.resolvedWarningColor)
-                }
-
-                // The fix sits next to the diagnosis (PRINCIPLES §5) —
-                // «stalled» / «cached» used to be dead-end labels here.
-                Button("Refresh Now") {
-                    reminderService.syncNow()
-                }
-            } header: {
-                Text("Status")
             }
 
             CloudSyncStatusSection()

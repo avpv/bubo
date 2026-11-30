@@ -1,4 +1,5 @@
 import SwiftUI
+import BuboOptimizer
 
 // MARK: - AddEventView: Find Best Time
 //
@@ -8,6 +9,22 @@ import SwiftUI
 extension AddEventView {
 
     // MARK: - Find Best Time
+
+    /// The day «Find Best Time» searches: the day picked in Starts.
+    /// The optimizer's horizons cover today and tomorrow as single
+    /// days; any other day has no single-day horizon, so the section
+    /// hides rather than quietly searching a different day (it used
+    /// to search today no matter what Starts said).
+    var bestTimeHorizon: Horizon? {
+        let cal = Calendar.current
+        if cal.isDateInToday(date) { return .today }
+        if cal.isDateInTomorrow(date) { return .tomorrow }
+        return nil
+    }
+
+    private var bestTimeDayWord: String {
+        bestTimeHorizon == .tomorrow ? "tomorrow" : "today"
+    }
 
     func findBestTimeSection(_ service: OptimizerService) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.xs) {
@@ -23,17 +40,17 @@ extension AddEventView {
                         Image(systemName: "wand.and.stars")
                             .font(.footnote)
                     }
-                    Text("Find Best Time")
+                    Text(bestTimeHorizon == .tomorrow ? "Find Best Time Tomorrow" : "Find Best Time Today")
                         .font(.footnote.weight(.regular))
                 }
                 .foregroundStyle(skin.accentColor)
             }
             .buttonStyle(.plain)
             .disabled(isFindingBestTime)
-            .help("Suggest free times today that fit this event")
+            .help("Suggest free times \(bestTimeDayWord) that fit this event")
 
             if bestTimeSlots.isEmpty, bestTimeSearchCameUpEmpty, !isFindingBestTime {
-                Text("No free time found today for this length.")
+                Text("No free time found \(bestTimeDayWord) for this length.")
                     .font(.footnote)
                     .foregroundStyle(skin.resolvedTextSecondary)
             }
@@ -91,7 +108,7 @@ extension AddEventView {
         let request = OptimizationRequest(
             .createBlock(title: title, minutes: Int(eventDuration / 60), focus: isPomodoroMode),
             .findSlotsForBacklog,
-            .horizon(.today), .speed(.quick), .scenarios(count: 3),
+            .horizon(bestTimeHorizon ?? .today), .speed(.quick), .scenarios(count: 3),
             name: "Find Best Time"
         )
 
