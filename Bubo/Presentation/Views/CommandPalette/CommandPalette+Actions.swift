@@ -13,6 +13,13 @@ extension CommandPalette {
     func handleSubmit() {
         if let composed = composedRequest, showPowerMode {
             runRequest(composed)
+        } else if selectedIndex >= visibleItems.count,
+                  selectedIndex - visibleItems.count < keyboardEvents.count {
+            // The cursor is on an event search result — open it.
+            let event = keyboardEvents[selectedIndex - visibleItems.count]
+            Haptics.tap()
+            onOpenEvent?(event)
+            onDismiss()
         } else if !visibleItems.isEmpty {
             runRequest(visibleItems[min(selectedIndex, visibleItems.count - 1)].request)
         } else if !searchText.isEmpty {
@@ -98,7 +105,7 @@ extension CommandPalette {
                         phase = .failed(
                             message: "Nothing to rearrange. This plan only moves blocks created in Bubo \u{2014} Apple Calendar events stay where they are.",
                             resolutions: [ActionableResolution(
-                                title: "Include backlog tasks",
+                                title: "Include unscheduled tasks",
                                 modifier: OptimizationRequest(.includeBacklog)
                             )]
                         )

@@ -71,7 +71,7 @@ struct AppleRemindersTabView: View {
         @Bindable var settings = settings
         Section {
             Toggle(isOn: $settings.isRemindersSyncEnabled) {
-                Text("Import reminders into the backlog")
+                Text("Import reminders as tasks")
                     .fontWeight(.regular)
             }
             .toggleStyle(.switch)
@@ -149,7 +149,7 @@ struct AppleRemindersTabView: View {
             Text("Apple Reminders")
         } footer: {
             if settings.isRemindersSyncEnabled {
-                Text("Incomplete reminders from selected lists are imported into the backlog for scheduling.")
+                Text("Incomplete reminders from selected lists are imported as tasks for scheduling.")
             }
         }
     }
@@ -280,7 +280,7 @@ struct AppleRemindersTabView: View {
         } header: {
             Text("Dismissed Reminders")
         } footer: {
-            Text("Reminders you deleted from the backlog are skipped on future syncs.")
+            Text("Reminders whose tasks you deleted in Bubo are skipped on future syncs.")
         }
     }
 
@@ -326,7 +326,7 @@ struct AppleRemindersTabView: View {
                         Text("Delete reminder when task is removed")
                             .fontWeight(.regular)
                     }
-                    Text("When you remove a linked task from the backlog, its reminder is deleted from Apple Reminders too.")
+                    Text("When you delete a linked task in Bubo, its reminder is deleted from Apple Reminders too.")
                         .font(.footnote)
                         .foregroundStyle(skin.resolvedTextSecondary)
                 }
@@ -407,7 +407,7 @@ struct AppleRemindersTabView: View {
             if settings.remindersScheduleAlarms {
                 Text("An alarm always fires at the scheduled time. Lead-time alarms stack on top so you get a heads-up before the task starts. Requires iCloud Reminders enabled on the device and notifications allowed for Reminders.app.")
             } else {
-                Text("When a backlog task is scheduled in Bubo, an alarm is added to the linked Reminder so iPhone and iPad ring at that moment via iCloud.")
+                Text("When a task is scheduled in Bubo, an alarm is added to the linked Reminder so iPhone and iPad ring at that moment via iCloud.")
             }
         }
     }

@@ -250,8 +250,16 @@ struct CommandPalette: View {
         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
     }
 
+    /// Event search results that join the ↑/↓ walk after the preset
+    /// rows — they used to be mouse-only, so typing a meeting's name
+    /// and pressing ↩ ran a preset (or asked the AI) instead of
+    /// opening the meeting.
+    var keyboardEvents: [CalendarEvent] {
+        onOpenEvent == nil ? [] : matchingEvents
+    }
+
     private func move(_ delta: Int) {
-        let count = visibleItems.count
+        let count = visibleItems.count + keyboardEvents.count
         guard count > 0 else { return }
         selectedIndex = max(0, min(count - 1, selectedIndex + delta))
     }
@@ -433,10 +441,12 @@ struct CommandPalette: View {
                 hint("↵", "run custom plan")
             } else if selectedIndex < visibleItems.count {
                 hint("↵", visibleItems[selectedIndex].label)
+            } else if selectedIndex - visibleItems.count < keyboardEvents.count {
+                hint("↵", "open \u{201C}\(keyboardEvents[selectedIndex - visibleItems.count].title)\u{201D}")
             } else if !searchText.isEmpty {
                 hint("↵", "ask AI")
             }
-            if visibleItems.count > 1 {
+            if visibleItems.count + keyboardEvents.count > 1 {
                 hint("↑↓", "select")
             }
             if !showPowerMode {
@@ -606,7 +616,8 @@ struct CommandPalette: View {
             .padding(.top, DS.Spacing.xxs)
             .padding(.bottom, DS.Spacing.xxs)
 
-            ForEach(matchingEvents) { event in
+            ForEach(Array(matchingEvents.enumerated()), id: \.element.id) { offset, event in
+                let rowIndex = visibleItems.count + offset
                 Button {
                     Haptics.tap()
                     onOpenEvent?(event)
@@ -635,6 +646,15 @@ struct CommandPalette: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // Same selection wash as the preset rows, so the
+                // keyboard cursor is visible when it walks into events.
+                .background(
+                    RoundedRectangle(cornerRadius: DS.Size.subtleCornerRadius)
+                        .fill(selectedIndex == rowIndex
+                            ? skin.accentColor.opacity(DS.Opacity.mediumFill)
+                            : Color.clear)
+                )
+                .onHover { if $0 { selectedIndex = rowIndex } }
             }
         }
         // No outer inset — same md text axis as every other section.
@@ -741,11 +761,11 @@ struct CommandPalette: View {
         if name.hasPrefix("Short day") { return "Moves your blocks so nothing runs past this hour." }
         switch name {
         case "Organize day":
-            return "Rearranges today\u{2019}s blocks and fits in backlog tasks."
+            return "Rearranges today\u{2019}s blocks and fits in unscheduled tasks."
         case "Plan week":
-            return "Spreads backlog tasks over the next 7 days."
+            return "Spreads unscheduled tasks over the next 7 days."
         case "Schedule tasks":
-            return "Puts backlog tasks into today\u{2019}s free slots. Nothing else moves."
+            return "Puts unscheduled tasks into today\u{2019}s free slots. Nothing else moves."
         case IntentPresets.Name.pomodoroSession:
             return "Adds a work-and-break session in a free slot."
         case IntentPresets.Name.focusBurst:

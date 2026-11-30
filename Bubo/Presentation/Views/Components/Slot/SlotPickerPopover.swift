@@ -383,7 +383,7 @@ struct SlotPickerPopover: View {
                     onOpenFullscreenBacklog()
                 } label: {
                     HStack(spacing: DS.Spacing.xs) {
-                        Text("Open Backlog")
+                        Text("Open Tasks")
                             .font(.footnote)
                             .foregroundStyle(skin.resolvedTextSecondary)
                         Spacer()
@@ -397,7 +397,7 @@ struct SlotPickerPopover: View {
                 .buttonStyle(.plain)
                 .help(hasQueue
                     ? "Schedule what you picked, then open the backlog to edit, reorder, or set deadlines"
-                    : "Open the backlog to edit, reorder, or set deadlines")
+                    : "Open the full task list to edit, reorder, or set deadlines")
             }
         }
         .padding(DS.Spacing.md)

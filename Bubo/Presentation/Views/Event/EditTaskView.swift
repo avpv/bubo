@@ -22,9 +22,19 @@ struct EditTaskView: View {
     var backlogService: BacklogService
     var onDismiss: () -> Void
     var onSave: () -> Void
+    /// Delete this task (host removes it and offers undo). nil hides
+    /// the footer's delete control.
+    var onDelete: (() -> Void)? = nil
 
     @Environment(\.activeSkin) private var skin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// What the form would save, captured once on appear — the
+    /// baseline for «are there unsaved edits?». Comparing against the
+    /// form's own first output (not `task`) keeps normalisation
+    /// (trimmed strings, lower-cased tags) from reading as an edit.
+    @State private var baseline: BacklogTask? = nil
+    @State private var confirmingDiscard = false
 
     @State private var title: String
     @State private var durationMinutes: Int
@@ -86,12 +96,14 @@ struct EditTaskView: View {
         task: BacklogTask,
         backlogService: BacklogService,
         onDismiss: @escaping () -> Void,
-        onSave: @escaping () -> Void
+        onSave: @escaping () -> Void,
+        onDelete: (() -> Void)? = nil
     ) {
         self.task = task
         self.backlogService = backlogService
         self.onDismiss = onDismiss
         self.onSave = onSave
+        self.onDelete = onDelete
         _title = State(initialValue: task.title)
         _durationMinutes = State(initialValue: task.durationMinutes)
         _priority = State(initialValue: task.priority)
@@ -137,7 +149,7 @@ struct EditTaskView: View {
                 title: "Edit Task",
                 showBack: true,
                 backBindsEscape: false,
-                onBack: onDismiss
+                onBack: dismissGuarded
             )
 
             ScrollView {
@@ -466,8 +478,26 @@ struct EditTaskView: View {
             SkinSeparator()
 
             HStack {
+                // Delete lives on the leading edge, away from Save — the
+                // editor was the one place a task couldn't be deleted
+                // from. Quiet glyph, undoable from the host's toast.
+                if let onDelete {
+                    Button {
+                        Haptics.impact()
+                        onDelete()
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: DS.Size.iconMedium, weight: .regular))
+                            .foregroundStyle(skin.resolvedDestructiveColor)
+                            .frame(width: DS.Size.iconButton, height: DS.Size.iconButton)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Delete this task (you can undo)")
+                    .accessibilityLabel("Delete task")
+                }
                 Spacer()
-                Button(action: onDismiss) {
+                Button(action: dismissGuarded) {
                     Text("Cancel")
                 }
                 .keyboardShortcut(.cancelAction)
@@ -487,10 +517,31 @@ struct EditTaskView: View {
         }
         .frame(width: DS.Popover.width, height: DS.Popover.height)
         .onAppear {
+            if baseline == nil { baseline = editedTask }
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(100))
                 isTitleFocused = true
             }
+        }
+        // One stray Esc used to throw away subtasks, tags and notes
+        // without a word. Asked only when something actually changed.
+        .confirmationDialog(
+            "Discard your changes?",
+            isPresented: $confirmingDiscard,
+            titleVisibility: .visible
+        ) {
+            Button("Discard Changes", role: .destructive) { onDismiss() }
+            Button("Keep Editing", role: .cancel) {}
+        }
+    }
+
+    /// Cancel / Back / Esc: leave at once when nothing changed, ask
+    /// first when there are unsaved edits.
+    private func dismissGuarded() {
+        if let baseline, editedTask != baseline {
+            confirmingDiscard = true
+        } else {
+            onDismiss()
         }
     }
 
@@ -789,6 +840,13 @@ struct EditTaskView: View {
 
     private func commitIfValid() {
         guard isTitleValid else { return }
+        backlogService.updateTask(editedTask)
+        Haptics.impact()
+        onSave()
+    }
+
+    /// The task as the form currently describes it.
+    private var editedTask: BacklogTask {
         var updated = task
         updated.title = title.trimmingCharacters(in: .whitespaces)
         updated.durationMinutes = durationMinutes
@@ -832,9 +890,6 @@ struct EditTaskView: View {
         // case) lands in the canonical lowercase form.
         updated.tags = tags.compactMap(BacklogTask.normalizeTag)
         updated.dependsOn = dependsOn
-
-        backlogService.updateTask(updated)
-        Haptics.impact()
-        onSave()
+        return updated
     }
 }

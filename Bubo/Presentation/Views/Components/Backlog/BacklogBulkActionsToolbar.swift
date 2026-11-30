@@ -57,7 +57,7 @@ struct BacklogBulkActionsToolbar: View {
                     icon: "calendar.badge.plus",
                     enabled: hasSelection && canSchedule,
                     primary: true,
-                    help: "Find free slots for the unscheduled tasks"
+                    help: "Find free slots for the selected tasks"
                 ) {
                     onSchedule()
                 }

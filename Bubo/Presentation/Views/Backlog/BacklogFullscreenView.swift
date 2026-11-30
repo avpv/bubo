@@ -25,6 +25,11 @@ struct BacklogFullscreenView: View {
     /// Schedule the unscheduled backlog via the optimizer (header «Plan N»
     /// — this screen's single planner verb, REDESIGN.md R4).
     var onScheduleBacklog: (() async -> Void)? = nil
+    /// Schedule exactly these tasks in one optimizer run — the bulk
+    /// bar's «Schedule». Without it the bar fell back to
+    /// `onScheduleBacklog` and planned the WHOLE list, whatever the
+    /// user had ticked.
+    var onScheduleTasks: (([BacklogTask]) async -> Void)? = nil
     /// Per-task «Find a slot now».
     var onScheduleTask: ((BacklogTask) -> Void)? = nil
     /// ⌥-click alternatives preview for one task.
@@ -64,6 +69,7 @@ struct BacklogFullscreenView: View {
         onCreateTaskWithDetails: ((_ prefillTitle: String, _ prefillDuration: Int?) -> Void)? = nil,
         onUndoableAction: ((_ message: String, _ undo: @escaping () -> Void) -> Void)? = nil,
         onScheduleBacklog: (() async -> Void)? = nil,
+        onScheduleTasks: (([BacklogTask]) async -> Void)? = nil,
         onScheduleTask: ((BacklogTask) -> Void)? = nil,
         onLoadAlternativesForTask: ((BacklogTask) async -> [ScheduleScenario])? = nil,
         onPickAlternativeScenario: ((ScheduleScenario) -> Void)? = nil,
@@ -75,6 +81,7 @@ struct BacklogFullscreenView: View {
         self.onEditTask = onEditTask
         self.onCreateTaskWithDetails = onCreateTaskWithDetails
         self.onScheduleBacklog = onScheduleBacklog
+        self.onScheduleTasks = onScheduleTasks
         self.onScheduleTask = onScheduleTask
         self.onLoadAlternativesForTask = onLoadAlternativesForTask
         self.onPickAlternativeScenario = onPickAlternativeScenario
@@ -99,7 +106,7 @@ struct BacklogFullscreenView: View {
         // bands' own chrome under a spacing-0 scaffold (PRINCIPLES §2).
         PopoverScreenLayout {
             PopoverHeader(
-                title: "Backlog",
+                title: "Tasks",
                 showBack: true,
                 // HIG: back label = the name of the previous screen.
                 backLabel: "Today",
@@ -144,7 +151,7 @@ struct BacklogFullscreenView: View {
                 // bar's own content padding carries the 16 pt axis.
                 BacklogBulkActionsToolbar(
                     count: model.selectedTaskIds.count,
-                    canSchedule: onScheduleBacklog != nil,
+                    canSchedule: onScheduleTasks != nil || onScheduleBacklog != nil,
                     onSchedule: { bulkSchedule() },
                     onDeferOneDay: { model.bulkDefer(days: 1) },
                     onDeferOneWeek: { model.bulkDefer(days: 7) },
@@ -346,7 +353,7 @@ struct BacklogFullscreenView: View {
     private func emptyStateTitle(project: String?, hiddenByNarrowing: Bool) -> String {
         if model.smartFilter != nil { return "No matching tasks" }
         if let project { return "No tasks in \u{201C}\(project)\u{201D}" }
-        return hiddenByNarrowing ? "No matching tasks" : "Backlog is empty"
+        return hiddenByNarrowing ? "No matching tasks" : "No tasks yet"
     }
 
     private func emptyStateSubtitle(project: String?, hiddenByNarrowing: Bool) -> String {
@@ -438,14 +445,21 @@ struct BacklogFullscreenView: View {
         isInputFocused = false
     }
 
-    /// Schedule every selected pending task in one optimizer run — reuses
-    /// the host's `onScheduleBacklog` pipe, then exits selection so the
-    /// toast surfaces over the regular list.
+    /// Schedule the selected tasks — and only those — in one optimizer
+    /// run, then exit selection so the toast surfaces over the regular
+    /// list. Falls back to the whole-list pipe only when the host
+    /// hasn't wired the selection-scoped one.
     private func bulkSchedule() {
         Haptics.tap()
-        let run = onScheduleBacklog
+        let ids = model.selectedTaskIds
+        let selected = model.visibleTasks.filter { ids.contains($0.id) }
+        let runSelected = onScheduleTasks
+        let runAll = onScheduleBacklog
         model.exitSelection()
-        guard let run else { return }
-        Task { await run() }
+        if let runSelected, !selected.isEmpty {
+            Task { await runSelected(selected) }
+        } else if let runAll {
+            Task { await runAll() }
+        }
     }
 }

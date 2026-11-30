@@ -235,6 +235,17 @@ extension MenuBarView {
                 onSave: {
                     screen.navigation = .list
                     screen.toastState.showSuccess("Task updated", icon: "checkmark.circle.fill")
+                },
+                onDelete: {
+                    let originalIndex = backlog.indexOfTask(id: liveTask.id)
+                    _ = backlog.removeTask(id: liveTask.id)
+                    screen.navigation = .list
+                    screen.toastState.showSuccess(
+                        "Deleted \u{201C}\(liveTask.title)\u{201D}",
+                        icon: "trash.fill"
+                    ) {
+                        backlog.restoreTask(liveTask, at: originalIndex)
+                    }
                 }
             )
             .transition(trailingDestinationTransition)
@@ -260,7 +271,18 @@ extension MenuBarView {
                     screen.toastState.showSuccess(message, icon: "arrow.uturn.backward", onUndo: undo)
                 },
                 onScheduleBacklog: {
-                    await runQuickAction(.scheduleBacklog, label: "Scheduled backlog")
+                    await runQuickAction(.scheduleBacklog, label: "Tasks scheduled")
+                },
+                onScheduleTasks: { tasks in
+                    // Selection scope: the same request shape as the
+                    // per-task pipe below, carrying every ticked id.
+                    var req = OptimizationRequest(name: "Schedule selected")
+                    req.add(.includeBacklogTasks(ids: tasks.map(\.id)))
+                    req.add(.findSlotsForBacklog)
+                    let label = tasks.count == 1
+                        ? "Scheduled 1\u{00A0}task"
+                        : "Scheduled \(tasks.count)\u{00A0}tasks"
+                    await runQuickAction(req, label: label)
                 },
                 onScheduleTask: { task in
                     // Per-task scope: same pipe as the inline

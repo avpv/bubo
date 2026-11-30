@@ -45,10 +45,10 @@ struct AssistantTabView: View {
                         }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text("Tasks pending for over 14\u{00A0}days are removed from the backlog. This can\u{2019}t be undone.")
+                        Text("Tasks pending for over 14\u{00A0}days are deleted. This can\u{2019}t be undone.")
                     }
                 } header: {
-                    Text("Backlog Cleanup")
+                    Text("Task Cleanup")
                 } footer: {
                     Text(backlogService.staleTasks.count == 1
                         ? "1\u{00A0}task has been pending for over 14\u{00A0}days."

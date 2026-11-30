@@ -120,9 +120,14 @@ extension AddEventView {
             isFindingBestTime = false
             if let optimizerResult = result.optimizerResult {
                 bestTimeSlots = optimizerResult.scenarios
-                // Auto-set date to best slot
-                if let bestGene = optimizerResult.scenarios.first?.genes.first {
+                // Move the start to the best slot ONLY while it is still
+                // the form's own default. A start the user picked stays
+                // put — the suggestions render below as one-click
+                // options instead of overwriting the choice.
+                if let bestGene = optimizerResult.scenarios.first?.genes.first,
+                   let untouched = formDefaultStart, date == untouched {
                     date = bestGene.startTime
+                    formDefaultStart = bestGene.startTime
                 }
             }
         }

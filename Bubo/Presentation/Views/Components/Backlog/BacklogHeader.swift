@@ -118,7 +118,7 @@ struct BacklogHeader<EtaContent: View>: View {
             // «Backlog» title in its `PopoverHeader`, and repeating the
             // word a few points below it read as a stutter.
             if case .inline = mode {
-                SectionLabel(text: "Backlog")
+                SectionLabel(text: "Tasks")
             }
 
             HStack(spacing: DS.Spacing.sm) {
@@ -209,7 +209,7 @@ struct BacklogHeader<EtaContent: View>: View {
             .accessibilityHint(expansion.wrappedValue.accessibilityHint)
         case .fullscreen:
             countText(label)
-                .help("\(label) in backlog")
+                .help("\(label) in the list")
                 .accessibilityLabel(label)
         }
     }
@@ -332,8 +332,8 @@ struct BacklogHeader<EtaContent: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Open the backlog")
-        .accessibilityLabel("Open the backlog")
+        .help("Open the full task list")
+        .accessibilityLabel("Open the full task list")
     }
 
     // MARK: Urgent pill

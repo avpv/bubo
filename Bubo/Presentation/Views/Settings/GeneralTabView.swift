@@ -468,7 +468,7 @@ struct CloudSyncStatusSection: View {
     var body: some View {
         Section {
             Toggle(isOn: $cloudSyncEnabled) {
-                Label("Sync backlog & settings via iCloud", systemImage: "icloud")
+                Label("Sync tasks & settings via iCloud", systemImage: "icloud")
             }
 
             LabeledContent {

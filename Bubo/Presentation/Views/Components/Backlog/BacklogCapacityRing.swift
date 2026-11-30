@@ -140,7 +140,7 @@ struct BacklogCapacityRing: View {
             }
         }
         .onHover { isHovered = $0 }
-        .accessibilityLabel("Backlog capacity")
+        .accessibilityLabel("Task capacity")
         // The qualitative verdict travels with the number — VoiceOver
         // users get the same zone the colour encodes (HIG gauges: labels
         // must carry the gauge's meaning without seeing the screen).
@@ -205,7 +205,7 @@ struct BacklogCapacityPopover: View {
             // so users can see which side is driving the colour.
             VStack(alignment: .leading, spacing: DS.Spacing.xs) {
                 capacityRow(
-                    label: "Backlog workload",
+                    label: "Task workload",
                     value: DS.formatMinutes(pendingMinutes)
                 )
                 capacityRow(
@@ -444,11 +444,11 @@ struct BacklogCapacityLabel: View {
         case .fits(let eta, let spareMinutes):
             let timeStr = eta.formatted(date: .omitted, time: .shortened)
             if spareMinutes > 0 {
-                return "Backlog finishes at \(timeStr), \(DS.formatMinutes(spareMinutes)) to spare\(countSuffix)"
+                return "Tasks finish at \(timeStr), \(DS.formatMinutes(spareMinutes)) to spare\(countSuffix)"
             }
-            return "Backlog finishes at \(timeStr)\(countSuffix)"
+            return "Tasks finish at \(timeStr)\(countSuffix)"
         case .over(let byMinutes):
-            return "Backlog over capacity by \(DS.formatMinutes(byMinutes))\(countSuffix)"
+            return "Tasks over capacity by \(DS.formatMinutes(byMinutes))\(countSuffix)"
         case .afterHours(let queuedMinutes):
             return "Workday ended, \(DS.formatMinutes(queuedMinutes)) queued for later\(countSuffix)"
         }

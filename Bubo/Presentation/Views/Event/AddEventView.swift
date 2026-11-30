@@ -26,6 +26,11 @@ struct AddEventView: View {
 
     @State var title = ""
     @State var date = Date()
+    /// The start time the form itself proposed on appear. While `date`
+    /// still equals it the user hasn't chosen a time, so a machine
+    /// suggestion may replace it; once they differ, the user's pick is
+    /// never overwritten silently.
+    @State var formDefaultStart: Date? = nil
     @State var duration: Double = 30
     @State var location = ""
     @State var description = ""
@@ -622,6 +627,7 @@ struct AddEventView: View {
                 let currentMins = comps.minute ?? 0
                 comps.minute = currentMins + (30 - (currentMins % 30))
                 date = cal.date(from: comps) ?? now
+                formDefaultStart = date
                 selectedEventType = initialEventType
                 loadDraft()
                 clearDraft()

@@ -148,7 +148,7 @@ struct UnscheduledShelfView: View {
             }
             Divider()
             Button { onOpenAll() } label: {
-                Label("Show in Backlog", systemImage: "tray.full")
+                Label("Show in Tasks", systemImage: "tray.full")
             }
         }
     }
@@ -211,7 +211,7 @@ struct UnscheduledShelfView: View {
                     .foregroundStyle(skin.accentColor)
             }
             .buttonStyle(.plain)
-            .help("Open the backlog")
+            .help("Open the full task list")
 
             if tasks.count > Self.compactRowCap {
                 Text("+\(tasks.count - Self.compactRowCap) more")

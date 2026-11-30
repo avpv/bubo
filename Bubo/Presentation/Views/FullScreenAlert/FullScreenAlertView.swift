@@ -34,6 +34,12 @@ struct FullScreenAlertView: View {
         skin.isClassic ? Color.accentColor : skin.accentColor
     }
 
+    /// True when a Join button shares the action row — Dismiss then
+    /// wears the quiet outlined voice instead of a second solid pill.
+    private var dismissIsQuiet: Bool {
+        event.meetingLink != nil && event.meetingServiceName != nil
+    }
+
     private var skinSecondary: Color {
         skin.isClassic ? Color.accentColor.opacity(DS.Opacity.loudOverlay) : skin.resolvedSecondaryAccent
     }
@@ -164,18 +170,34 @@ struct FullScreenAlertView: View {
                         }) {
                             Text("Dismiss")
                                 .font(DS.Typography.headline(skin: skin))
-                                .foregroundStyle(dismissHovered ? skinAccent : DS.Colors.overlayBackground)
+                                // One primary per surface (PRINCIPLES §1):
+                                // with a Join on the row, Dismiss steps
+                                // back to a quiet outlined pill so the eye
+                                // lands on Join. Alone, it IS the primary
+                                // and keeps the solid fill.
+                                .foregroundStyle(dismissIsQuiet
+                                    ? DS.Colors.onOverlay
+                                    : (dismissHovered ? skinAccent : DS.Colors.overlayBackground))
                                 .padding(.horizontal, DS.Alert.dismissButtonPadding)
                                 .padding(.vertical, DS.Spacing.lg)
                                 .background(
                                     Capsule()
-                                        .fill(DS.Colors.onOverlay)
+                                        .fill(DS.Colors.onOverlay.opacity(
+                                            dismissIsQuiet
+                                                ? (dismissHovered ? DS.Opacity.strongFill : DS.Opacity.mediumFill)
+                                                : 1
+                                        ))
                                 )
                                 .overlay(
                                     Capsule()
-                                        .strokeBorder(skinAccent.opacity(dismissHovered ? 0.5 : 0), lineWidth: DS.Border.medium)
+                                        .strokeBorder(
+                                            dismissIsQuiet
+                                                ? DS.Colors.onOverlay.opacity(DS.Opacity.half)
+                                                : skinAccent.opacity(dismissHovered ? 0.5 : 0),
+                                            lineWidth: DS.Border.medium
+                                        )
                                 )
-                                .shadow(color: DS.Colors.onOverlay.opacity(dismissHovered ? skin.hoverShadowOpacity(in: colorScheme) * 1.5 : skin.shadowOpacity(in: colorScheme) * 2), radius: dismissHovered ? skin.hoverShadowRadius : skin.shadowRadius, y: dismissHovered ? skin.hoverShadowY : skin.shadowY)
+                                .shadow(color: DS.Colors.onOverlay.opacity(dismissIsQuiet ? 0 : (dismissHovered ? skin.hoverShadowOpacity(in: colorScheme) * 1.5 : skin.shadowOpacity(in: colorScheme) * 2)), radius: dismissHovered ? skin.hoverShadowRadius : skin.shadowRadius, y: dismissHovered ? skin.hoverShadowY : skin.shadowY)
                                 .scaleEffect(dismissHovered ? 1.03 : 1.0)
                                 .animation(skin.resolvedMicroAnimation, value: dismissHovered)
                         }
