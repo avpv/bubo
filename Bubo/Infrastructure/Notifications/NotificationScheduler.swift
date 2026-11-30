@@ -300,12 +300,26 @@ final class NotificationScheduler {
         for event: CalendarEvent, minutesBefore: Int, isSnooze: Bool
     ) {
         let content = UNMutableNotificationContent()
-        if isSnooze {
-            content.title = "Reminder (snoozed)"
-        } else if minutesBefore <= 0 {
-            content.title = "Meeting starting!"
+        // Name the thing that is actually starting — a task or a focus
+        // block announced as «Meeting starting!» read as a different,
+        // unknown appointment. «Meeting» only when there is a link to
+        // join; otherwise the neutral «Event».
+        let noun: String
+        if event.eventType == .pomodoro {
+            noun = "Focus block"
+        } else if event.isTask {
+            noun = "Task"
+        } else if event.meetingLink != nil {
+            noun = "Meeting"
         } else {
-            content.title = "Meeting in \(minutesBefore)\u{00A0}min"
+            noun = "Event"
+        }
+        if isSnooze {
+            content.title = "\(noun) reminder"
+        } else if minutesBefore <= 0 {
+            content.title = "\(noun) starting now"
+        } else {
+            content.title = "\(noun) in \(minutesBefore)\u{00A0}min"
         }
 
         content.body = "\(event.title)\n\(event.formattedTime)"

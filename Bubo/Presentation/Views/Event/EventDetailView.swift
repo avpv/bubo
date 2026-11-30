@@ -146,8 +146,11 @@ struct EventDetailView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .help("Open the timer for this event")
-                        .accessibilityHint("Opens the timer")
+                        // A finished event has nothing left to time —
+                        // «Ended» is a fact, not a door (§5).
+                        .disabled(event.endDate <= now)
+                        .help(event.endDate <= now ? "This event has ended" : "Open the timer for this event")
+                        .accessibilityHint(event.endDate <= now ? "" : "Opens the timer")
 
                         // Meeting link — prominent Join button
                         if let meetingURL = event.meetingLink, let serviceName = event.meetingServiceName {
@@ -176,10 +179,24 @@ struct EventDetailView: View {
 
                         // Location
                         if let location = event.location, !location.isEmpty {
-                            Label(location, systemImage: "location.fill")
-                                .font(.subheadline)
-                                .foregroundStyle(skin.resolvedTextSecondary)
-                                .textSelection(.enabled)
+                            // A location that is a web address opens on
+                            // click; anything else stays selectable text.
+                            if let url = Self.webURL(from: location) {
+                                Link(destination: url) {
+                                    Label(location, systemImage: "link")
+                                        .font(.subheadline)
+                                        .lineLimit(2)
+                                        .truncationMode(.middle)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                .foregroundStyle(skinAccent)
+                                .help(location)
+                            } else {
+                                Label(location, systemImage: "location.fill")
+                                    .font(.subheadline)
+                                    .foregroundStyle(skin.resolvedTextSecondary)
+                                    .textSelection(.enabled)
+                            }
                         }
                     }
                     .padding(DS.Spacing.lg)
@@ -314,7 +331,9 @@ struct EventDetailView: View {
                     } label: {
                         Label("Edit", systemImage: "pencil")
                     }
-                    .buttonStyle(.action(role: .primary))
+                    // One accent verb per screen (§1): when a Join
+                    // button leads the card above, Edit steps back.
+                    .buttonStyle(.action(role: hasJoinButton ? .secondary : .primary))
                     .keyboardShortcut(.defaultAction)
                     .help("Edit this event (\u{21A9})")
                 }
@@ -346,6 +365,21 @@ struct EventDetailView: View {
     }
 
     // MARK: - Countdown Section
+
+    /// True when the card shows the solid «Join» button.
+    private var hasJoinButton: Bool {
+        event.meetingLink != nil && event.meetingServiceName != nil
+    }
+
+    /// `http(s)` address typed into a location field, if it is one.
+    private static func webURL(from text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.contains(" "),
+              let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else { return nil }
+        return url
+    }
 
     @ViewBuilder
     private func countdownSection(now: Date) -> some View {
@@ -402,7 +436,11 @@ struct EventDetailView: View {
                     if days > 0 || hours > 0 || minutes > 0 {
                         countdownUnit(value: minutes, unit: "m")
                     }
-                    countdownUnit(value: seconds, unit: "s")
+                    // Seconds matter in the last hour; on «2d 4h 13m»
+                    // a ticking fourth unit is only motion.
+                    if days == 0 && hours == 0 {
+                        countdownUnit(value: seconds, unit: "s")
+                    }
                 }
             }
 
