@@ -1190,3 +1190,9 @@ Append-only chronological record of wiki operations. Newest at the bottom. See `
 - **Touched:** wiki/architecture/event-pipeline.md
 - **Notes:** `AppleCalendarService.fetchEvents` drops events the current user declined. This is one candidate cause, not a confirmed diagnosis: the reported event may instead be a Bubo-local recurring event or belong to a calendar hidden in Calendar.app. No unit test: the filter reads `EKParticipant`, which cannot be constructed outside EventKit. Not built or run.
 
+## [2026-11-30] ingest | Calendar filter falls back when saved ids are gone
+
+- **Trigger:** branch claude/determined-meitner-wzkz16 (user report: new calendar events do not appear)
+- **Touched:** wiki/architecture/event-pipeline.md
+- **Notes:** `AppleCalendarService.fetchEvents` treats a `selectedCalendarIds` list with no surviving calendar as "all calendars". Candidate cause only; root cause of the report is not confirmed. Not built or run.
+

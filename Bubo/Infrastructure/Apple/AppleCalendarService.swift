@@ -153,8 +153,18 @@ class AppleCalendarService {
         if onlyCalendarIds.isEmpty {
             calendars = nil
         } else {
-            calendars = store.calendars(for: .event).filter {
+            let matched = store.calendars(for: .event).filter {
                 onlyCalendarIds.contains($0.calendarIdentifier)
+            }
+            if matched.isEmpty {
+                // Every saved id is gone — calendar identifiers change
+                // when an account is removed and re-added. Filtering by
+                // dead ids would silently show nothing from Apple
+                // Calendar forever; fall back to all calendars.
+                appleCalendarLogger.warning("selected_calendars_missing saved=\(onlyCalendarIds.count) falling_back=all")
+                calendars = nil
+            } else {
+                calendars = matched
             }
         }
 

@@ -46,7 +46,7 @@ Instead of flushing a cache, `fetchAndUpdate()` (`EventKitSyncCoordinator.swift:
 
 ## What the fetch drops
 
-`AppleCalendarService.fetchEvents` (`Infrastructure/Apple/AppleCalendarService.swift`) filters the `EKEvent` list before conversion: all-day events, events with `status == .canceled`, invitations where the current user's `participantStatus` is `.declined` (Calendar.app hides these by default, EventKit still returns them), and events for which `refresh()` returns false. Calendars unchecked in Calendar.app's sidebar are not filtered — EventKit does not expose that state; the user narrows the set in Settings → Calendars (`ReminderSettings.selectedCalendarIds`).
+`AppleCalendarService.fetchEvents` (`Infrastructure/Apple/AppleCalendarService.swift`) filters the `EKEvent` list before conversion: all-day events, events with `status == .canceled`, invitations where the current user's `participantStatus` is `.declined` (Calendar.app hides these by default, EventKit still returns them), and events for which `refresh()` returns false. Calendars unchecked in Calendar.app's sidebar are not filtered — EventKit does not expose that state; the user narrows the set in Settings → Calendars (`ReminderSettings.selectedCalendarIds`). When none of the saved ids match an existing calendar (identifiers change when an account is re-added), the fetch falls back to all calendars and logs `selected_calendars_missing`.
 
 ## Sync triggers
 
