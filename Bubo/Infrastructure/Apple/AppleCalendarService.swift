@@ -32,6 +32,15 @@ class AppleCalendarService {
 
     private var storeChangedObserver: Any?
 
+    /// Store used only to send remote-refresh requests (see
+    /// `triggerRemoteRefresh`). Kept alive between calls so releasing
+    /// it can't abort a refresh that is still in flight, and replaced
+    /// once it is older than `refreshStoreLifetime` so the request
+    /// never rides a connection old enough to have gone stale.
+    private var refreshStore: EKEventStore?
+    private var refreshStoreCreatedAt = Date.distantPast
+    private static let refreshStoreLifetime: TimeInterval = 120
+
     /// Freshness of the change-push channel: the later of «shared store
     /// (re)created» and «last `EKEventStoreChanged` received». The sync
     /// coordinator's self-heal reads it to tell a quiet calendar from a
@@ -147,8 +156,23 @@ class AppleCalendarService {
     /// it can abort an in-flight sync request to `calendard`. It is not
     /// a cache flush; `events(matching:)` already reads the daemon's
     /// current database state.
+    ///
+    /// The request goes out over its OWN recently opened connection,
+    /// not the shared store's. A long-lived store whose link to
+    /// `calendard` has silently died swallows the call: macOS is never
+    /// asked to check the server, so server-side changes (a meeting
+    /// cancelled in Google / Exchange / CalDAV) reach the local
+    /// database only when the user happens to open Calendar — and Bubo
+    /// shows events that no longer exist until then. Same reasoning as
+    /// `freshReadStore`, applied to the one call that makes macOS go
+    /// and look.
     func triggerRemoteRefresh() {
-        store.refreshSourcesIfNecessary()
+        let now = Date()
+        if refreshStore == nil || now.timeIntervalSince(refreshStoreCreatedAt) > Self.refreshStoreLifetime {
+            refreshStore = EKEventStore()
+            refreshStoreCreatedAt = now
+        }
+        refreshStore?.refreshSourcesIfNecessary()
     }
 
     /// Rebuild the EventKit store to pick up a TCC state change. A store

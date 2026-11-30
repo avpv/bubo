@@ -19,7 +19,6 @@ struct CalendarsTabView: View {
 
             if settings.isCalendarSyncEnabled && viewModel.appleCalendarAccessGranted {
                 calendarSelectionSection
-                serverRefreshSection
             }
         }
         .formStyle(.grouped)
@@ -46,32 +45,6 @@ struct CalendarsTabView: View {
             // that never routed through the in-app Connect button.
             AppleCalendarService.shared.rebuildStore()
             reminderService.syncNow()
-        }
-    }
-
-    // MARK: - Server refresh hint
-
-    /// Bubo has no sync of its own: it reads the database macOS keeps,
-    /// and macOS pulls server calendars (Google, Exchange, Yandex and
-    /// other CalDAV) on a per-account schedule set inside Calendar. With
-    /// that schedule on «Manually» nothing arrives until the user opens
-    /// Calendar — events deleted on the server then linger in Bubo for
-    /// days. The setting can't be read or changed from here, so the
-    /// pane says where it lives and opens Calendar.
-    @ViewBuilder
-    private var serverRefreshSection: some View {
-        Section {
-            Button("Open Calendar") {
-                guard let url = NSWorkspace.shared.urlForApplication(
-                    withBundleIdentifier: "com.apple.iCal"
-                ) else { return }
-                NSWorkspace.shared.open(url)
-            }
-            .help("Open the macOS Calendar app to check its account settings")
-        } header: {
-            Text("Changes Arrive Late?")
-        } footer: {
-            Text("Bubo shows what macOS has already downloaded. If new, moved or deleted events reach Bubo only after you open Calendar, set Calendar\u{00A0}\u{2192}\u{00A0}Settings\u{00A0}\u{2192}\u{00A0}Accounts\u{00A0}\u{2192}\u{00A0}Refresh Calendars to Every 5 Minutes for each server account. On Manually, macOS never checks the server in the background.")
         }
     }
 
