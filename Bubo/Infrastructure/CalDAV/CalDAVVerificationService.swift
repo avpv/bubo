@@ -141,6 +141,16 @@ final class CalDAVVerificationService {
     private(set) var lastError: String?
     private(set) var isVerifying = false
 
+    /// True while `connect` is trying servers.
+    private(set) var isConnecting = false
+    /// Plain-language reason the last `connect` failed — shown as is.
+    private(set) var connectionError: String?
+
+    /// Signed in and checking.
+    var isConnected: Bool {
+        isEnabled && !accountName.isEmpty && !username.isEmpty
+    }
+
     // MARK: - Wiring
 
     /// EventKit facts for the window, injected by the composition root
@@ -196,6 +206,75 @@ final class CalDAVVerificationService {
     func stop() {
         verifyTimer?.invalidate()
         verifyTimer = nil
+    }
+
+    // MARK: - Sign-in
+
+    /// The whole setup, as the user sees it: which calendar account,
+    /// the email, the password. The server address is worked out from
+    /// the email (`CalDAVServerLocator`) by trying each candidate until
+    /// one accepts the sign-in and lists calendars; nothing technical
+    /// is asked for or shown.
+    @discardableResult
+    func connect(account: String, email: String, password: String) async -> Bool {
+        let user = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        let secret = password.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !account.isEmpty, !user.isEmpty, !secret.isEmpty else {
+            connectionError = "Enter your email and password."
+            return false
+        }
+        let candidates = CalDAVServerLocator.candidates(forEmail: user)
+        guard !candidates.isEmpty else {
+            connectionError = "That doesn\u{2019}t look like an email address."
+            return false
+        }
+
+        isConnecting = true
+        defer { isConnecting = false }
+        connectionError = nil
+
+        var passwordRefused = false
+        for candidate in candidates {
+            do {
+                let calendars = try await client.discoverCalendars(
+                    baseURL: candidate, username: user, password: secret
+                )
+                guard !calendars.isEmpty else { continue }
+                serverURLString = candidate.absoluteString
+                username = user
+                accountName = account
+                appPassword = secret
+                lastError = nil
+                if isEnabled {
+                    await verifyNow()
+                } else {
+                    isEnabled = true   // arms the timer and runs the first check
+                }
+                calDAVLogger.info("connect_succeeded")
+                return true
+            } catch CalDAVError.httpStatus(let code) where code == 401 || code == 403 {
+                passwordRefused = true
+            } catch {
+                continue
+            }
+        }
+
+        connectionError = passwordRefused
+            ? "The email or password wasn\u{2019}t accepted. If your account uses two-step sign-in, create an app password in its security settings and enter that one."
+            : "Bubo couldn\u{2019}t sign in to this account\u{2019}s calendar. Check the email address and your connection, then try again."
+        calDAVLogger.warning("connect_failed password_refused=\(passwordRefused)")
+        return false
+    }
+
+    /// Forget the account: stop checking, show every event macOS
+    /// reports again, and delete the stored password.
+    func disconnect() {
+        isEnabled = false          // clears the hidden set
+        appPassword = ""
+        username = ""
+        accountName = ""
+        serverURLString = ""
+        connectionError = nil
     }
 
     // MARK: - Verification
