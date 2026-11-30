@@ -4,8 +4,8 @@ import BuboDomain
 // MARK: - New Task View
 
 /// Compact creation form modeled on Apple Reminders' "New Reminder" sheet:
-/// Title / Notes / URL up top, the three essentials (Date, Urgent,
-/// Duration) below, everything else under a single "More options"
+/// Title / Notes / Link up top, the three essentials (Deadline,
+/// Priority, Duration) below, everything else under a single "More options"
 /// disclosure. Sits between `QuickCaptureView` (one line, no fields) and
 /// `EditTaskView` (every field at once). The intermediate tier is the
 /// surface that survives Apple's "feels light" critique without dropping
@@ -37,7 +37,6 @@ struct NewTaskView: View {
     @State private var urlString: String = ""
     @State private var hasDeadline: Bool = false
     @State private var deadline: Date = Date()
-    @State private var isUrgent: Bool = false
     @State private var durationMinutes: Int
     @State private var priority: TaskPriority = .medium
     @State private var colorTag: EventColorTag? = nil
@@ -48,6 +47,7 @@ struct NewTaskView: View {
     @State private var tags: [String] = []
     @State private var newTagInput: String = ""
     @State private var showMoreOptions: Bool = false
+    @State private var confirmingDiscard = false
 
     @FocusState private var isTitleFocused: Bool
 
@@ -88,7 +88,7 @@ struct NewTaskView: View {
                 title: "New Task",
                 showBack: true,
                 backBindsEscape: false,
-                onBack: onDismiss
+                onBack: dismissGuarded
             )
 
             ScrollView {
@@ -146,11 +146,8 @@ struct NewTaskView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    // Date / Urgent / Duration — Apple's three toggles
-                    // promoted to the top so the most common decisions live
-                    // before "More options". Urgent here is shorthand for
-                    // priority=high (Bubo's existing model) instead of
-                    // Apple's alarm — same intent, different mechanism.
+                    // Deadline / Priority / Duration — the three most
+                    // common decisions, promoted above "More options".
                     sectionBlock {
                         VStack(alignment: .leading, spacing: DS.Spacing.sm) {
                             HStack {
@@ -179,22 +176,22 @@ struct NewTaskView: View {
 
                             SkinSeparator()
 
-                            Toggle(isOn: Binding(
-                                get: { isUrgent },
-                                set: { newValue in
-                                    isUrgent = newValue
-                                    // Urgent is a shortcut for "make this
-                                    // priority high"; only flip to .high
-                                    // when checking the toggle, leave the
-                                    // user's explicit pick alone otherwise.
-                                    if newValue { priority = .high }
-                                    else if priority == .high { priority = .medium }
+                            // One control for one fact (PRINCIPLES §3):
+                            // the old «Urgent» checkbox here and the
+                            // «Priority» chips under More options both
+                            // wrote `priority` and had to be kept in
+                            // sync. Priority is the essential, so it
+                            // lives here alone.
+                            VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+                                sectionLabel("Priority")
+                                HStack(spacing: DS.Spacing.xs) {
+                                    ForEach(TaskPriority.allCases, id: \.self) { p in
+                                        chipButton(label: p.label, isActive: priority == p) {
+                                            priority = p
+                                        }
+                                    }
                                 }
-                            )) {
-                                Label("Urgent", systemImage: "exclamationmark.circle")
-                                    .labelStyle(.titleAndIcon)
                             }
-                            .controlSize(.small)
 
                             SkinSeparator()
 
@@ -244,20 +241,6 @@ struct NewTaskView: View {
                     if showMoreOptions {
                         sectionBlock {
                             VStack(alignment: .leading, spacing: DS.Spacing.md) {
-                                VStack(alignment: .leading, spacing: DS.Spacing.xs) {
-                                    sectionLabel("Priority")
-                                    HStack(spacing: DS.Spacing.xs) {
-                                        ForEach(TaskPriority.allCases, id: \.self) { p in
-                                            chipButton(label: p.label, isActive: priority == p) {
-                                                priority = p
-                                                isUrgent = (p == .high)
-                                            }
-                                        }
-                                    }
-                                }
-
-                                SkinSeparator()
-
                                 VStack(alignment: .leading, spacing: DS.Spacing.xs) {
                                     sectionLabel("Time of day")
                                     HStack(spacing: DS.Spacing.xs) {
@@ -335,7 +318,7 @@ struct NewTaskView: View {
 
             HStack {
                 Spacer()
-                Button(action: onDismiss) {
+                Button(action: dismissGuarded) {
                     Text("Cancel")
                 }
                 .keyboardShortcut(.cancelAction)
@@ -365,6 +348,44 @@ struct NewTaskView: View {
                 try? await Task.sleep(for: .milliseconds(100))
                 isTitleFocused = true
             }
+        }
+        // Same contract as EditTaskView: one stray Esc must not throw
+        // away a typed task. Asked only when something was entered.
+        .confirmationDialog(
+            "Discard this task?",
+            isPresented: $confirmingDiscard,
+            titleVisibility: .visible
+        ) {
+            Button("Discard Task", role: .destructive) { onDismiss() }
+            Button("Keep Editing", role: .cancel) {}
+        }
+    }
+
+    /// True once the form holds anything the user would have to retype.
+    /// A title carried in from the one-line capture counts — it was
+    /// typed, just on another surface.
+    private var hasUnsavedInput: Bool {
+        !title.trimmingCharacters(in: .whitespaces).isEmpty
+            || !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !urlString.trimmingCharacters(in: .whitespaces).isEmpty
+            || hasDeadline
+            || priority != .medium
+            || colorTag != nil
+            || !context.trimmingCharacters(in: .whitespaces).isEmpty
+            || preferredPeriod != nil
+            || !subtasks.isEmpty
+            || !tags.isEmpty
+            || !newSubtaskTitle.trimmingCharacters(in: .whitespaces).isEmpty
+            || !newTagInput.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// Cancel / Back / Esc: leave at once from an untouched form, ask
+    /// first when there is input to lose.
+    private func dismissGuarded() {
+        if hasUnsavedInput {
+            confirmingDiscard = true
+        } else {
+            onDismiss()
         }
     }
 
