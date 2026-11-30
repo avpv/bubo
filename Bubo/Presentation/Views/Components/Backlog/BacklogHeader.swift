@@ -152,7 +152,8 @@ struct BacklogHeader<EtaContent: View>: View {
             }
             BacklogProjectPicker(
                 settings: settings,
-                remindersService: AppleRemindersService.shared
+                remindersService: AppleRemindersService.shared,
+                backlogService: optimizerService.backlogService
             )
             if case .inline(_, let onEnterFullscreen) = mode,
                totalCount > 0,

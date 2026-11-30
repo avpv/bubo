@@ -492,7 +492,7 @@ struct BacklogTaskRow: View {
                     Button { split(task) } label: {
                         Label("Split into Shorter Blocks", systemImage: "scissors")
                     }
-                    .help("Run the optimizer to chunk this task into 2+ sequential blocks")
+                    .help("Break this task into two or more back-to-back blocks")
                 }
                 // Only for tasks that HAVE a deadline: the verb pushes
                 // the deadline forward, and on an undated task it used

@@ -451,4 +451,35 @@ public extension ReminderSettings {
         activeProject = .local(project.id)
         return project
     }
+
+    /// Renames a local project and returns its PREVIOUS name, so the
+    /// caller can re-point tasks (they reference a project by
+    /// `BacklogTask.context` == its name). Returns nil — and changes
+    /// nothing — for an empty name, an unknown id, or a name another
+    /// local project already uses.
+    @discardableResult
+    func renameLocalProject(id: UUID, to name: String) -> String? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let index = localProjects.firstIndex(where: { $0.id == id }) else { return nil }
+        let taken = localProjects.contains {
+            $0.id != id && $0.name.compare(trimmed, options: .caseInsensitive) == .orderedSame
+        }
+        guard !taken else { return nil }
+        let previous = localProjects[index].name
+        localProjects[index].name = trimmed
+        return previous
+    }
+
+    /// Removes a local project and returns it. If it was the active
+    /// project the selection falls back to «all tasks». Tasks are not
+    /// touched here — the caller clears their `context`.
+    @discardableResult
+    func removeLocalProject(id: UUID) -> LocalProject? {
+        guard let index = localProjects.firstIndex(where: { $0.id == id }) else { return nil }
+        if activeProject == .local(id) {
+            activeProject = .all
+        }
+        return localProjects.remove(at: index)
+    }
 }

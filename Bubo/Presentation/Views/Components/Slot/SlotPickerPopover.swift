@@ -325,6 +325,16 @@ struct SlotPickerPopover: View {
                 .onSubmit(submit)
                 .padding(.vertical, DS.Spacing.xxs)
 
+            // A typed «2h» in a 30-minute hole is shortened to fit —
+            // say so before Return, in the machine voice (§6), instead
+            // of silently queueing a different duration.
+            if let notice = draftClampNotice {
+                Text(notice)
+                    .font(DS.Typography.machineHint)
+                    .foregroundStyle(skin.resolvedTextTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             // Queued-create chips. Existing-task picks already show as
             // checked rows in the candidate list, but a typed-and-Entered
             // create has no candidate row to anchor on — without this
@@ -443,6 +453,24 @@ struct SlotPickerPopover: View {
                 .fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: DS.Spacing.xs)
             if hasQueue {
+                // The one path that throws the picks away. Esc and a
+                // click outside still schedule them (documented), so
+                // without this there was no «never mind» at all.
+                Button {
+                    Haptics.tap()
+                    discard()
+                } label: {
+                    Text("Cancel")
+                        .font(.caption)
+                        .foregroundStyle(skin.resolvedTextSecondary)
+                        .padding(.horizontal, DS.Spacing.xs)
+                        .padding(.vertical, DS.Spacing.xxs)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Close without scheduling these picks")
+                .accessibilityLabel("Cancel \u{2014} discard the picks")
+
                 Button {
                     Haptics.tap()
                     commit()
@@ -474,6 +502,12 @@ struct SlotPickerPopover: View {
                 .tint(skin.accentColor)
                 .frame(height: 2)
                 .padding(.top, -DS.Spacing.xxs)
+            // Esc commits here, unlike most popovers — say it.
+            Text("Esc or a click outside schedules these \u{00B7} Cancel discards")
+                .font(DS.Typography.machineHint)
+                .foregroundStyle(skin.resolvedTextTertiary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
     }
 
@@ -644,6 +678,27 @@ struct SlotPickerPopover: View {
         if smallestUnqueuedFit > remainingMinutes && draftTitle.isEmpty {
             commit()
         }
+    }
+
+    /// Close without scheduling anything: mark the session committed so
+    /// the `.onDisappear` safety net doesn't flush the queue, then hand
+    /// the host an empty batch (it closes the popover and places
+    /// nothing).
+    private func discard() {
+        guard !didCommit else { return }
+        didCommit = true
+        queue.removeAll()
+        onCommit([])
+    }
+
+    /// Non-nil while the typed draft carries a duration longer than the
+    /// room left in the slot.
+    private var draftClampNotice: String? {
+        guard !draftTitle.trimmingCharacters(in: .whitespaces).isEmpty,
+              remainingMinutes > 0,
+              let requested = BacklogTitleParser.parse(draftTitle).durationMinutes,
+              requested > remainingMinutes else { return nil }
+        return "Only \(Self.formatDuration(remainingMinutes)) left in this slot \u{2014} it will be added as \(Self.formatDuration(remainingMinutes))"
     }
 
     /// Single-shot commit — every dismissal path funnels here so the

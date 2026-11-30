@@ -555,29 +555,10 @@ extension BacklogTaskRow {
                 }
             }
 
-            Button(action: { actions.moveUp(task) }) {
-                Image(systemName: "chevron.up")
-                    .font(.footnote)
-                    .foregroundStyle(canMoveUp ? skin.resolvedTextSecondary : skin.resolvedTextTertiary.opacity(DS.Opacity.half))
-                    .frame(width: DS.Size.chipHeightCompact, height: DS.Size.chipHeightCompact)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!canMoveUp)
-            .help("Move up (\u{2318}\u{2191})")
-            .accessibilityLabel("Move \u{201C}\(task.title)\u{201D} up")
-
-            Button(action: { actions.moveDown(task) }) {
-                Image(systemName: "chevron.down")
-                    .font(.footnote)
-                    .foregroundStyle(canMoveDown ? skin.resolvedTextSecondary : skin.resolvedTextTertiary.opacity(DS.Opacity.half))
-                    .frame(width: DS.Size.chipHeightCompact, height: DS.Size.chipHeightCompact)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!canMoveDown)
-            .help("Move down (\u{2318}\u{2193})")
-            .accessibilityLabel("Move \u{201C}\(task.title)\u{201D} down")
+            // No up/down chevrons here: reordering already has drag,
+            // Command-Up / Command-Down and the context menu's Move
+            // submenu. Two more hover glyphs per row cost every title
+            // ~40 pt of width for a fourth way to do the same thing.
 
             Button(action: { actions.delete(task) }) {
                 Image(systemName: "xmark")
