@@ -121,8 +121,10 @@ struct FreeSlotRow: View {
     }
 
     private var formattedRange: String {
-        let fmt = DateFormatter()
-        fmt.setLocalizedDateFormatFromTemplate("H:mm")
+        // Same formatter as event rows (`CalendarEvent.formattedTime`):
+        // the forced-24h «H:mm» template put «14:00–15:00» right under
+        // «2:00 PM» events for 12-hour users.
+        let fmt = DS.timeFormatter
         return "\(fmt.string(from: start))–\(fmt.string(from: end))"
     }
 

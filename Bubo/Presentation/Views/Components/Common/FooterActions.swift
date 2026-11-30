@@ -120,7 +120,7 @@ struct FooterActions: View {
             .font(DS.Typography.row(skin: skin, weight: .regular))
             .foregroundStyle(skin.resolvedTextSecondary)
             .keyboardShortcut("t", modifiers: .command)
-            .help("Open backlog (\u{2318}T)")
+            .help("Tasks (\u{2318}T)")
 
             Menu {
                 Button {

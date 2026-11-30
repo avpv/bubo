@@ -339,6 +339,20 @@ class ReminderService {
         scheduler.cancel(eventId: occurrenceId)
     }
 
+    /// Undo of `excludeOccurrence` — puts the occurrence back on the
+    /// timeline and re-arms the series' reminders.
+    func restoreOccurrence(occurrenceId: String) {
+        guard excludedOccurrences.remove(occurrenceId) != nil else { return }
+        excludedOccurrenceStore.save(excludedOccurrences)
+        if let root = localEvents.first(where: { occurrenceId.hasPrefix($0.id) }) {
+            // Same cancel-then-schedule order as `updateLocalEvent`, so
+            // the surviving occurrences don't end up double-scheduled.
+            let expanded = RecurrenceExpander.expand(root, excludedIds: excludedOccurrences)
+            for occurrence in expanded { scheduler.cancel(eventId: occurrence.id) }
+            scheduler.schedule(expanded)
+        }
+    }
+
     func seriesEvent(for event: CalendarEvent) -> CalendarEvent? {
         guard let sid = event.seriesId else { return nil }
         return localEvents.first { $0.id == sid }

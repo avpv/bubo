@@ -498,7 +498,7 @@ extension MenuBarView {
                     Text(screen.emptyFilteredStateMessage)
                         .font(DS.Typography.row(skin: skin))
                         .foregroundStyle(skin.resolvedTextSecondary)
-                    Button("Clear filter") {
+                    Button("Clear Filter") {
                         screen.clearFilters()
                     }
                         .buttonStyle(.bordered)

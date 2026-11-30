@@ -103,21 +103,12 @@ extension EventRowView {
             let delta = dragMinuteDelta
             let proposed = event.startDate.addingTimeInterval(TimeInterval(delta * 60))
             let signed = delta == 0 ? "—" : (delta > 0 ? "+\(delta)\u{00A0}min" : "\(delta)\u{00A0}min")
-            // J6: surface a quiet «⌥ ripples next» hint while dragging
-            // so the user discovers the modifier-key escalation. Only
-            // shown when the user has actually moved the row (delta
-            // ≠ 0); otherwise the badge stays minimal.
             HStack(spacing: DS.Spacing.xs) {
                 Text(signed).font(.footnote.weight(.semibold))
                     .foregroundStyle(skin.accentColor)
                 Text(DS.timeFormatter.string(from: proposed))
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(skin.resolvedTextSecondary)
-                if delta != 0 {
-                    Text("\u{00B7} \u{2325} ripples")
-                        .font(DS.Typography.machineHint)
-                        .foregroundStyle(skin.resolvedTextTertiary)
-                }
             }
             .padding(.horizontal, DS.Spacing.sm)
             .padding(.vertical, DS.Spacing.xxs)

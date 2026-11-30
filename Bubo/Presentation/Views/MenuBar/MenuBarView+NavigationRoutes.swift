@@ -59,15 +59,19 @@ extension MenuBarView {
                 let seriesEvent = reminderService.seriesEvent(for: event) ?? event
                 reminderService.removeLocalEvent(id: seriesId)
                 screen.navigation = .list
-                screen.toastState.showSuccess("All \u{201C}\(event.title)\u{201D} deleted", icon: "trash.fill") {
+                screen.toastState.showSuccess("All \u{201C}\(event.title)\u{201D} events deleted", icon: "trash.fill") {
                     reminderService.addLocalEvent(seriesEvent)
                 }
                 notifyScheduleChange()
             },
             onDeleteOccurrence: { event in
-                reminderService.excludeOccurrence(occurrenceId: event.id)
+                let occurrenceId = event.id
+                reminderService.excludeOccurrence(occurrenceId: occurrenceId)
                 screen.navigation = .list
-                screen.toastState.showSuccess("\u{201C}\(event.title)\u{201D} removed", icon: "trash.fill")
+                screen.toastState.showSuccess("\u{201C}\(event.title)\u{201D} deleted", icon: "trash.fill") {
+                    reminderService.restoreOccurrence(occurrenceId: occurrenceId)
+                }
+                notifyScheduleChange()
             },
             onTimer: { event in
                 screen.navigation = .timer(event)

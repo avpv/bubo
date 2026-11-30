@@ -69,8 +69,7 @@ extension MenuBarView {
         reminderService.addLocalEvent(event)
         backlog.markScheduled(id: task.id, eventId: eventId, date: slotStart)
 
-        let fmt = DateFormatter()
-        fmt.setLocalizedDateFormatFromTemplate("H:mm")
+        let fmt = DS.timeFormatter
         screen.toastState.showSuccess(
             "\(task.title) → \(fmt.string(from: slotStart))",
             icon: "calendar.badge.plus"
@@ -196,8 +195,7 @@ extension MenuBarView {
         // silent no-op rather than a misleading «scheduled 0 tasks».
         guard !placedEventIds.isEmpty else { return }
 
-        let fmt = DateFormatter()
-        fmt.setLocalizedDateFormatFromTemplate("H:mm")
+        let fmt = DS.timeFormatter
         let placedCount = placedEventIds.count
         let startStr = firstStart.map { fmt.string(from: $0) } ?? fmt.string(from: slotStart)
 

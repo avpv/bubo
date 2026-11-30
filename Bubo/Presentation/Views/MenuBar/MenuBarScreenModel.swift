@@ -391,7 +391,7 @@ final class MenuBarScreenModel {
         let nextSuffix: String = {
             guard let next = todayEvents.first(where: { $0.startDate > now }) else { return "" }
             let mins = Int(next.startDate.timeIntervalSince(now)) / 60
-            if mins < 1 { return " \u{00B7} now" }
+            if mins < 1 { return " \u{00B7} next starts now" }
             if mins < 60 { return " \u{00B7} next in\u{00A0}\(mins)\u{00A0}min" }
             let h = mins / 60
             let m = mins % 60
@@ -415,7 +415,8 @@ final class MenuBarScreenModel {
         } else if done == total {
             countLabel = "All\u{00A0}\(total) done"
         } else {
-            countLabel = "\(done)\u{00A0}of\u{00A0}\(total)"
+            // «3 of 5» alone doesn't say of what — name the verdict.
+            countLabel = "\(done)\u{00A0}of\u{00A0}\(total) done"
         }
         return "\(countLabel)\(nextSuffix)"
     }
@@ -457,12 +458,15 @@ final class MenuBarScreenModel {
 
             if cal.isDateInToday(next.startDate) {
                 if hours > 0 {
+                    // «in 2 h 0 min» — drop the zero clause.
+                    if minutes == 0 {
+                        return "Next: \(next.title) in\u{00A0}\(hours)\u{00A0}h"
+                    }
                     return "Next: \(next.title) in\u{00A0}\(hours)\u{00A0}h\u{00A0}\(minutes)\u{00A0}min"
                 }
                 return "Next: \(next.title) in\u{00A0}\(minutes)\u{00A0}min"
             } else if cal.isDateInTomorrow(next.startDate) {
-                let fmt = DateFormatter()
-                fmt.dateFormat = "H:mm"
+                let fmt = DS.timeFormatter
                 return "Tomorrow: \(next.title) at\u{00A0}\(fmt.string(from: next.startDate))"
             } else {
                 let fmt = DateFormatter()

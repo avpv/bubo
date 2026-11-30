@@ -125,12 +125,8 @@ extension EventRowView {
             let minutes = secondsUntilStart / 60
             if minutes < 60 { return "in\u{00A0}\(minutes)\u{00A0}min" }
             let hours = minutes / 60
-            if hours >= 24 {
-                let days = hours / 24
-                let remainingHours = hours % 24
-                if remainingHours == 0 { return "in\u{00A0}\(days)\u{00A0}d" }
-                return "in\u{00A0}\(days)\u{00A0}d\u{00A0}\(remainingHours)\u{00A0}h"
-            }
+            // More than a day out: no countdown (see `timeColumn`).
+            if hours >= 24 { return "" }
             let mins = minutes % 60
             if mins == 0 { return "in\u{00A0}\(hours)\u{00A0}h" }
             return "in\u{00A0}\(hours)\u{00A0}h\u{00A0}\(mins)\u{00A0}min"

@@ -67,6 +67,7 @@ struct ColorFilterBar: View {
                         .foregroundStyle(skin.resolvedTextTertiary)
                 }
                 .buttonStyle(.borderless)
+                .help("Clear filter")
                 .accessibilityLabel("Clear filter")
                 .transition(.scale.combined(with: .opacity))
             }

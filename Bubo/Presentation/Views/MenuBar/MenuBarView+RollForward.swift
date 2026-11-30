@@ -23,8 +23,7 @@ extension MenuBarView {
         )
         reminderService.addLocalEvent(event)
 
-        let fmt = DateFormatter()
-        fmt.setLocalizedDateFormatFromTemplate("H:mm")
+        let fmt = DS.timeFormatter
         screen.toastState.showSuccess(
             "Focus \(fmt.string(from: start))–\(fmt.string(from: end))",
             icon: "sparkles"
