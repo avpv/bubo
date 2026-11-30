@@ -305,7 +305,10 @@ struct BacklogFullscreenView: View {
                         minRowHeight: DS.Size.rowMinHeight,
                         onUncomplete: { task in model.uncomplete(task) },
                         onUnfreezeOne: { task in model.unfreezeOneWithUndo(task) },
-                        onUnfreezeAll: { model.unfreezeAllWithUndo() }
+                        onUnfreezeAll: { model.unfreezeAllWithUndo() },
+                        onDeleteFrozen: { task in
+                            withAnimation(DS.Animation.quick) { model.delete(task) }
+                        }
                     )
                 }
                 // Rows hang on the host's contentMargin axis — the same

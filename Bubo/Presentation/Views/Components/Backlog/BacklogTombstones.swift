@@ -54,6 +54,10 @@ struct BacklogTombstones: View {
     /// shortcut next to the frozen header — frozen tasks are typically
     /// thawed in groups when priorities shift.
     let onUnfreezeAll: () -> Void
+    /// Delete a frozen task outright (parent owns the mutation + undo
+    /// toast). nil hides the menu item — a frozen row used to offer
+    /// only «unfreeze», so removing parked work meant thawing it first.
+    var onDeleteFrozen: ((BacklogTask) -> Void)? = nil
 
     @Environment(\.activeSkin) private var skin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -243,5 +247,21 @@ struct BacklogTombstones: View {
         .padding(.vertical, DS.Spacing.xxs)
         .padding(.horizontal, DS.Spacing.xs)
         .frame(minHeight: minRowHeight ?? .leastNonzeroMagnitude)
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button {
+                onUnfreezeOne(task)
+            } label: {
+                Label("Unfreeze", systemImage: "snowflake.slash")
+            }
+            if let onDeleteFrozen {
+                Divider()
+                Button(role: .destructive) {
+                    onDeleteFrozen(task)
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
+        }
     }
 }
