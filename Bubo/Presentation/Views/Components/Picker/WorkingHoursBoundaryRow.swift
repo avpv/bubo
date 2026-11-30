@@ -21,11 +21,10 @@ import SwiftUI
 ///   sees the schedule reshape in real time.
 ///
 /// The `kind` enum distinguishes start vs end so copy and bounds are
-/// asymmetric: «Working hours start» / «Working hours end», with
-/// dragging-up = earlier-hour at start (decrement) but later-hour at
-/// end (increment). Mirrors how a user would think of the two
-/// handles: «pull the start up to start earlier», «pull the end
-/// down to end earlier».
+/// asymmetric: «Working hours start» / «Working hours end». Dragging
+/// follows the timeline for both handles: up = earlier hour, down =
+/// later hour — «pull the start up to start earlier», «pull the end
+/// down to finish later».
 struct WorkingHoursBoundaryRow: View {
 
     enum Kind {
@@ -88,12 +87,13 @@ struct WorkingHoursBoundaryRow: View {
             // Step buttons — ↑ decreases (earlier in the day), ↓
             // increases (later). Minimum-weight haptic on each press
             // so the user feels the adjustment.
-            stepButton(systemImage: "chevron.up", delta: -1, help: "Earlier")
-            stepButton(systemImage: "chevron.down", delta: +1, help: "Later")
+            stepButton(systemImage: "chevron.up", delta: -1, help: "One hour earlier")
+            stepButton(systemImage: "chevron.down", delta: +1, help: "One hour later")
         }
         .padding(.horizontal, DS.Spacing.sm)
         .padding(.vertical, DS.Spacing.xxs)
         .contentShape(Rectangle())
+        .help("Drag up or down to move this boundary")
         .gesture(
             DragGesture(minimumDistance: 4, coordinateSpace: .local)
                 .onChanged { value in
@@ -101,9 +101,13 @@ struct WorkingHoursBoundaryRow: View {
                         dragStartHour = hour
                         lastAppliedDelta = 0
                     }
-                    // Negative dy = drag up = earlier hour.
+                    // The timeline runs top-to-bottom, so drag up =
+                    // earlier hour, drag down = later — the same
+                    // direction the chevrons use. (The sign was
+                    // inverted: dragging up pushed the boundary LATER,
+                    // against both the chevrons and this comment.)
                     let stepPx: CGFloat = 24
-                    let delta = Int((-value.translation.height / stepPx).rounded())
+                    let delta = Int((value.translation.height / stepPx).rounded())
                     let stepDelta = delta - lastAppliedDelta
                     if stepDelta != 0 {
                         Haptics.tap()
