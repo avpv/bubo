@@ -802,61 +802,6 @@ final class RecurrenceEngineTests: XCTestCase {
     }
 }
 
-// MARK: - SlotPreviewCache tests
-
-@MainActor
-final class SlotPreviewCacheTests: XCTestCase {
-
-    func testFingerprintChangesWithTaskCount() {
-        let a = BacklogTask(id: "a", title: "a", durationMinutes: 30)
-        let b = BacklogTask(id: "b", title: "b", durationMinutes: 30)
-        let fp1 = SlotPreviewCache.fingerprint(tasks: [a], eventCount: 0)
-        let fp2 = SlotPreviewCache.fingerprint(tasks: [a, b], eventCount: 0)
-        XCTAssertNotEqual(fp1, fp2)
-    }
-
-    func testFingerprintChangesWithDuration() {
-        var a = BacklogTask(id: "a", title: "a", durationMinutes: 30)
-        let fp1 = SlotPreviewCache.fingerprint(tasks: [a], eventCount: 0)
-        a.durationMinutes = 60
-        let fp2 = SlotPreviewCache.fingerprint(tasks: [a], eventCount: 0)
-        XCTAssertNotEqual(fp1, fp2)
-    }
-
-    func testFingerprintChangesWithEventCount() {
-        let a = BacklogTask(id: "a", title: "a", durationMinutes: 30)
-        let fp1 = SlotPreviewCache.fingerprint(tasks: [a], eventCount: 0)
-        let fp2 = SlotPreviewCache.fingerprint(tasks: [a], eventCount: 1)
-        XCTAssertNotEqual(fp1, fp2)
-    }
-
-    func testInvalidateIfChangedClearsEntriesOnNewFingerprint() async {
-        let cache = SlotPreviewCache()
-        // Seed a direct cache entry so we don't rely on the async compute path.
-        let formatted = SlotPreviewCache.format(slot: nil)
-        XCTAssertEqual(formatted.label, "no free slot this week")
-
-        cache.invalidateIfChanged(to: 1)
-        cache.invalidateIfChanged(to: 2)
-        // Same value again — should be a no-op, not throw.
-        cache.invalidateIfChanged(to: 2)
-    }
-
-    func testFormatEmptySlotReturnsNoSlotLabel() {
-        let r = SlotPreviewCache.format(slot: nil)
-        XCTAssertEqual(r.label, "no free slot this week")
-        XCTAssertNil(r.slot)
-    }
-
-    func testFormatSlotIncludesTimeRange() {
-        let start = Date()
-        let interval = DateInterval(start: start, duration: 30 * 60)
-        let r = SlotPreviewCache.format(slot: interval)
-        XCTAssertNotNil(r.slot)
-        XCTAssertTrue(r.label.contains(":"), "Formatted label must contain a time separator")
-    }
-}
-
 // MARK: - EditTaskView dependency filter tests
 
 final class EditTaskViewFilterTests: XCTestCase {

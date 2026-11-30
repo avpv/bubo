@@ -32,21 +32,50 @@ final class ToastState {
     var current: ToastMessage?
     private var dismissTask: DispatchWorkItem?
 
-    func show(_ message: ToastMessage, duration: TimeInterval = 2.5) {
-        dismissTask?.cancel()
+    /// How long a toast with this text stays up when the caller gives
+    /// no explicit duration: 2.5 s floor, plus reading time past the
+    /// first ~20 characters, capped at 8 s. A fixed 2.5 s cut long
+    /// messages («Scheduled backlog · Planned 3 of 7 tasks») off before
+    /// they could be read.
+    static func readingDuration(for text: String) -> TimeInterval {
+        let extra = Double(max(0, text.count - 20)) * 0.06
+        return min(8.0, 2.5 + extra)
+    }
+
+    func show(_ message: ToastMessage, duration: TimeInterval? = nil) {
         Haptics.tap()
+        let base = duration ?? Self.readingDuration(for: message.text)
         // Show undo toasts longer so users have time to react
-        let effectiveDuration = message.onUndo != nil ? max(duration, 6.0) : duration
+        let effectiveDuration = message.onUndo != nil ? max(base, 6.0) : base
         withAnimation(DS.Animation.standard) {
             current = message
         }
+        scheduleDismiss(after: effectiveDuration)
+    }
+
+    private func scheduleDismiss(after delay: TimeInterval) {
+        dismissTask?.cancel()
         let task = DispatchWorkItem { [weak self] in
             withAnimation(DS.Animation.standard) {
                 self?.current = nil
             }
         }
         dismissTask = task
-        DispatchQueue.main.asyncAfter(deadline: .now() + effectiveDuration, execute: task)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: task)
+    }
+
+    /// Pointer over the toast: hold it on screen. The user is reading
+    /// it or reaching for Undo — dismissing under the cursor loses the
+    /// only chance to undo.
+    func pauseDismiss() {
+        dismissTask?.cancel()
+        dismissTask = nil
+    }
+
+    /// Pointer left: give a short grace period, then dismiss.
+    func resumeDismiss() {
+        guard current != nil else { return }
+        scheduleDismiss(after: 2.0)
     }
 
     func dismiss() {
@@ -84,6 +113,10 @@ struct ToastOverlay: View {
                     Text(toast.text)
                         .font(.footnote)
                         .foregroundStyle(skin.resolvedTextPrimary)
+                        // Long messages wrap to a second line instead
+                        // of pushing the capsule past the popover edges.
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     // HIG: Provide undo for destructive actions
                     if let onUndo = toast.onUndo {
@@ -98,6 +131,7 @@ struct ToastOverlay: View {
                                 .foregroundStyle(skin.accentColor)
                         }
                         .buttonStyle(.plain)
+                        .fixedSize()
                         .accessibilityLabel("Undo action")
                     }
                 }
@@ -113,6 +147,12 @@ struct ToastOverlay: View {
                 // Toast is a floating notification — z2 (modal/overlay plane)
                 // so it reads as «above the body», not «inside it».
                 .elevation(.z2, skin: skin)
+                .onHover { hovering in
+                    if hovering { toastState.pauseDismiss() } else { toastState.resumeDismiss() }
+                }
+                // Side margin so a two-line toast never touches the
+                // popover edge (§12).
+                .padding(.horizontal, DS.Spacing.md)
                 .padding(.bottom, DS.Spacing.md)
                 .transition(
                     reduceMotion

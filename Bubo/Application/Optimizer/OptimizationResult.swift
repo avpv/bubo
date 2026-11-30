@@ -30,7 +30,7 @@ enum OptimizationResult: Sendable {
 
     var errorMessage: String? {
         switch self {
-        case .noEventsToOptimize: return "No events to optimize"
+        case .noEventsToOptimize: return "Nothing to plan \u{2014} add a task first"
         case .infeasible(let reason, _, _): return reason
         case .partialSuccess(_, let warnings, _): return warnings.first
         case .success: return nil

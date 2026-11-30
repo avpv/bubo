@@ -153,8 +153,18 @@ class AppleCalendarService {
         if onlyCalendarIds.isEmpty {
             calendars = nil
         } else {
-            calendars = store.calendars(for: .event).filter {
+            let matched = store.calendars(for: .event).filter {
                 onlyCalendarIds.contains($0.calendarIdentifier)
+            }
+            if matched.isEmpty {
+                // Every saved id is gone — calendar identifiers change
+                // when an account is removed and re-added. Filtering by
+                // dead ids would silently show nothing from Apple
+                // Calendar forever; fall back to all calendars.
+                appleCalendarLogger.warning("selected_calendars_missing saved=\(onlyCalendarIds.count) falling_back=all")
+                calendars = nil
+            } else {
+                calendars = matched
             }
         }
 
@@ -167,6 +177,17 @@ class AppleCalendarService {
             // Exchange, iCloud) may keep them around with a .canceled status
             // for a while before fully removing them from the database.
             guard ek.status != .canceled else { return nil }
+
+            // Skip invitations the user declined. Calendar.app hides
+            // them by default («Show Declined Events» is off), but
+            // EventKit keeps returning them — so a meeting declined
+            // months ago, recurring ones especially, stayed in Bubo's
+            // timeline and kept firing reminders while being invisible
+            // in the calendar itself.
+            if let me = ek.attendees?.first(where: { $0.isCurrentUser }),
+               me.participantStatus == .declined {
+                return nil
+            }
 
             // Explicitly force EventKit to confirm the event still exists in the
             // local database. This catches "ghost" deleted events that EventKit's

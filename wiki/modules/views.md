@@ -74,7 +74,6 @@ Presentation/Views/
 - `BacklogTaskRow` (`:20`)
 - `GhostEventRow` (`:14`)
 - `FreeSlotRow` (`:12`) — first-class row inserted between events; drag-drop fill-slot handling
-- `ContextualActionRow` (`:16`) — single action row with icon, verb, optional subtext, async run/discover handling
 
 ### Backlog (5)
 - `BacklogHeader` (`:48`) — mode-aware (inline / fullscreen). Internal layout split by PR #553 into a **title block** (`titleBlock`: small-caps «BACKLOG» eyebrow + capacity ring + count + ETA chip) and a **toolbar** (`toolbar`: smart-sort glyph, plan capsule, project picker, optional fullscreen button). Capacity verdict and urgent pill remain below the header row in both modes.
@@ -85,10 +84,8 @@ Presentation/Views/
 
 ### Pickers (11)
 - `DateTimePickerPills` (`:3`) — horizontal pill pair (date + time) with popovers
-- `DurationPicker` (`:15`) — preset menu + stepper; label is clickable for direct typing
 - `RecurrencePickerView` (`:4`)
 - `EmojiPickerView` (`:4`) — Telegram-style popover with category tabs and search
-- `SegmentedPillPicker` (`:5`) — horizontal scrollable pill row, generic options
 - `PeakEnergyHoursPicker` (`:19`) — 24-chip toggle grid, hours 0–23
 - `WorkingDaysPicker` (`:22`) — seven-chip Mon–Sun checkbox row
 - `WorkingHoursBoundaryRow` (`:27`) — draggable boundary divider for working-hours start/end with step buttons and real-time reshape
@@ -117,7 +114,6 @@ Presentation/Views/
 - `OwlIcon` (`:3`) — `Canvas`-drawn owl with bounce animation; respects Reduce Motion
 - `MarkdownText` (`:6`)
 - `FormattableTextView` (`:9`) — multi-line text view with Markdown formatting items in context menu; `NSViewRepresentable` bridge
-- `InlineTimePicker` (`:10`) — clickable time label opens flat dropdown of 30-min slots
 - `WorldClockStripView` — `struct WorldClockCity` (`:5`), Codable, ~50+ global cities. `WorldClockInlineLine` (same file) is a horizontal per-city snap carousel (`.scrollTargetBehavior(.viewAligned)`), not truncated text — edge fades render only on the side that actually hides more clocks (PR #590)
 - `DisintegrationEffect` — `DisintegrationModifier` (`:20`), Thanos-style particle disintegration on state change
 

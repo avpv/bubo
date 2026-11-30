@@ -1177,3 +1177,27 @@ Append-only chronological record of wiki operations. Newest at the bottom. See `
 - **Trigger:** PR #610 (b2aba239c2ec)
 - **Touched:** wiki/modules/app.md, wiki/concepts/menu-bar-popover.md, wiki/concepts/intents.md, wiki/architecture/event-pipeline.md
 - **Notes:** Follow-up to the in-PR ingest, which only covered event-pipeline. Added launch-time sync start to `BuboApp` (app.md), popover-open `syncIfOlder(than: 10)` and partial-plan quick actions (menu-bar-popover.md), `TriggerEngine` partial auto-apply (intents.md); corrected event-pipeline's "never rebuilds the store / only from Settings" claim and its stale `syncNow()` line ref. Skipped: tests.md, layered-structure.md, overview.md (no cited fact changed). Drift for a human: most `App.swift:NNN` line refs in app.md and menu-bar-popover.md predate several PRs (pages assume a 320-line file; it is 403) and were not re-based here.
+
+## [2026-11-30] refactor | Removed eight unreferenced source files
+
+- **Trigger:** branch claude/determined-meitner-wzkz16 (human request: delete legacy code)
+- **Touched:** wiki/concepts/undo.md, wiki/concepts/design-principles.md, wiki/modules/services.md, wiki/modules/views.md, wiki/modules/optimizer.md, wiki/architecture/layered-structure.md, wiki/index.md
+- **Notes:** Deleted files whose types had zero references outside their own file: `InlineTimePicker`, `SegmentedPillPicker`, `DurationPicker`, `ContextualActionRow`, `PopoverShell`, `UndoService`, `SlotPreviewCache` (plus its `SlotPreviewCacheTests`), `BuboOptimizer+SpecializedPlanning`. `undo.md` rewritten around `ToastState`, which is what call sites actually use. Reference check was a word-level grep, not a compiler run. Left in place: unreferenced individual functions and small types (`ThemeColorPreview`, `HourRange`, `Port`, `ObjectiveVector`, `DS.PopoverShadow`), and optimizer code referenced only from tests.
+
+## [2026-11-30] ingest | Planner palette explains itself; toast pacing
+
+- **Trigger:** branch claude/determined-meitner-wzkz16 (user report: the optimizers are inconvenient and unclear)
+- **Touched:** wiki/concepts/intents.md, wiki/concepts/undo.md
+- **Notes:** `CommandPalette.presetSummary(_:)` adds one sentence per preset (what the run changes, whether existing blocks move), rendered under preset rows and under suggestion rows that have no dry-run preview. `.noEventsToOptimize` in the palette now yields one of three explanations (no room today / plan only rearranges Bubo blocks / no tasks yet) with a matching resolution, replacing the blanket "Add tasks first". Undo follow-up reworded from "Why did you undo?"; applied view shows "+N more" past its three-row cap; customize hint reads "⌥E". `ToastState.readingDuration(for:)` scales duration with text length (2.5–8 s), hover pauses dismissal, text wraps to two lines. Tests: `ToastPacingTests`, `PalettePresetCopyTests`. Not built or run.
+
+## [2026-11-30] ingest | Declined invitations no longer shown
+
+- **Trigger:** branch claude/determined-meitner-wzkz16 (user report: an event absent from the calendar for months still appears in Bubo)
+- **Touched:** wiki/architecture/event-pipeline.md
+- **Notes:** `AppleCalendarService.fetchEvents` drops events the current user declined. This is one candidate cause, not a confirmed diagnosis: the reported event may instead be a Bubo-local recurring event or belong to a calendar hidden in Calendar.app. No unit test: the filter reads `EKParticipant`, which cannot be constructed outside EventKit. Not built or run.
+
+## [2026-11-30] ingest | Calendar filter falls back when saved ids are gone
+
+- **Trigger:** branch claude/determined-meitner-wzkz16 (user report: new calendar events do not appear)
+- **Touched:** wiki/architecture/event-pipeline.md
+- **Notes:** `AppleCalendarService.fetchEvents` treats a `selectedCalendarIds` list with no surviving calendar as "all calendars". Candidate cause only; root cause of the report is not confirmed. Not built or run.

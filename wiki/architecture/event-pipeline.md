@@ -44,6 +44,10 @@ EventKit events are read-mostly. Bubo offers limited writes (create/edit) when t
 
 Instead of flushing a cache, `fetchAndUpdate()` (`EventKitSyncCoordinator.swift:246`) — the re-fetch driven by the post-sync cascade (`schedulePostSyncRefresh`, `:215`) — compares the freshly fetched `[CalendarEvent]` slice against `lastEmittedEvents` (`:78`) and only calls `onEventsUpdated` when something actually changed, so the 4/12/30/60s cascade doesn't churn the UI.
 
+## What the fetch drops
+
+`AppleCalendarService.fetchEvents` (`Infrastructure/Apple/AppleCalendarService.swift`) filters the `EKEvent` list before conversion: all-day events, events with `status == .canceled`, invitations where the current user's `participantStatus` is `.declined` (Calendar.app hides these by default, EventKit still returns them), and events for which `refresh()` returns false. Calendars unchecked in Calendar.app's sidebar are not filtered — EventKit does not expose that state; the user narrows the set in Settings → Calendars (`ReminderSettings.selectedCalendarIds`). When none of the saved ids match an existing calendar (identifiers change when an account is re-added), the fetch falls back to all calendars and logs `selected_calendars_missing`.
+
 ## Sync triggers
 
 `EventKitSyncCoordinator.syncNow()` is reached from six places:

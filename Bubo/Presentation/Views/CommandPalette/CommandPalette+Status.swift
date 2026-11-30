@@ -51,6 +51,13 @@ extension CommandPalette {
                     Text(info.timeRange).font(.subheadline.monospacedDigit()).foregroundStyle(skin.accentColor)
                 }
             }
+            // The list above is capped at three rows — say how many
+            // more were placed so «3 shown» is not read as «3 planned».
+            if let total = optimizerService.lastAppliedRequest?.taskCount, total > events.count {
+                Text("+\(total - events.count) more")
+                    .font(DS.Typography.machineHint)
+                    .foregroundStyle(skin.resolvedTextTertiary)
+            }
             if let notice = appliedNotice {
                 Text(notice)
                     .font(.footnote)
@@ -74,12 +81,12 @@ extension CommandPalette {
             Button("Undo") {
                 optimizerService.undoLast(reminderService: reminderService)
                 let resolutions = [
-                    ActionableResolution(title: "Too dense", modifier: OptimizationRequest(.addBuffer(minutes: 15))),
-                    ActionableResolution(title: "Too late", modifier: OptimizationRequest(.noEventsAfter(hour: 18))),
-                    ActionableResolution(title: "Move to tomorrow", modifier: OptimizationRequest(.horizon(.tomorrow)))
+                    ActionableResolution(title: "More room between blocks", modifier: OptimizationRequest(.addBuffer(minutes: 15))),
+                    ActionableResolution(title: "Nothing after 18:00", modifier: OptimizationRequest(.noEventsAfter(hour: 18))),
+                    ActionableResolution(title: "Plan tomorrow instead", modifier: OptimizationRequest(.horizon(.tomorrow)))
                 ]
                 withAnimation(DS.Animation.quick) {
-                    phase = .failed(message: "Why did you undo?", resolutions: resolutions)
+                    phase = .failed(message: "Undone \u{2014} nothing changed. Try again with:", resolutions: resolutions)
                 }
             }
             .buttonStyle(.action(role: .secondary, size: .compact))
@@ -97,6 +104,10 @@ extension CommandPalette {
             Text(message)
                 .font(.subheadline.weight(.regular))
                 .multilineTextAlignment(.center)
+                // Explanations run to two or three lines — wrap inside
+                // the card instead of truncating at its edge (§10).
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, DS.Spacing.lg)
             
             if !resolutions.isEmpty {
                 VStack(spacing: DS.Spacing.xs) {

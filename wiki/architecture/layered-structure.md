@@ -75,7 +75,7 @@ Bubo/                # Target 3 — macOS executable, deps: BuboDomain + BuboOpt
 │   ├── Reminders/           # EventKitSyncCoordinator + macOS NotificationScheduler
 │   └── System/              # Keychain, NetworkMonitor, EventCache, ResourceBundle
 ├── Presentation/            # SwiftUI views, view models, skins, UI-state coordinators
-│   ├── Coordinators/        # BacklogInteractionCoordinator, QuickCaptureBridge, SlotPreviewCache
+│   ├── Coordinators/        # BacklogInteractionCoordinator, QuickCaptureBridge
 │   ├── Skins/               # SkinDefinition, CustomSkinLoader, BuiltInSkins resource bundle
 │   │   └── Wallpaper/       # WallpaperDefinition + ReminderSettings+Wallpaper bridge
 │   │                        # (nested under Skins/ on 2026-05-12 — wallpaper is part of theming)
@@ -118,7 +118,7 @@ Inside the `Bubo` executable target, the Composition/Application/Infrastructure/
 
 ### `Application/`
 Orchestrators with state, lifecycles, and notification posting.
-`BacklogService`, `ReminderService`, `RemindersSyncService`, `OptimizerService`, `AutoDeferService`, `AgentService`, `EnergyCheckInService`, `PomodoroHistoryService`, `UndoService`.
+`BacklogService`, `ReminderService`, `RemindersSyncService`, `OptimizerService`, `AutoDeferService`, `AgentService`, `EnergyCheckInService`, `PomodoroHistoryService`.
 
 ### `Infrastructure/`
 - `Apple/` — EventKit calendar + Reminders wrappers + their fakes.
@@ -129,7 +129,7 @@ Orchestrators with state, lifecycles, and notification posting.
 
 ### `Presentation/`
 - `Views/` — SwiftUI screens, `Components/`, `Settings/`. The only two view models in the repo (`SettingsViewModel`, `CloudSyncStatusSectionViewModel`) live under `Views/Settings/`; the rest of the UI consumes `@Observable` services directly.
-- `Coordinators/` — UI-state holders that used to live under `Services/`: `BacklogInteractionCoordinator` (drag-and-drop), `SlotPreviewCache`, `QuickCaptureBridge`.
+- `Coordinators/` — UI-state holders that used to live under `Services/`: `BacklogInteractionCoordinator` (drag-and-drop), `QuickCaptureBridge`.
 - `Skins/` — `SkinDefinition`, `CustomSkinLoader`, `BuiltInSkins/` resource bundle, plus `Wallpaper/` (nested 2026-05-12 — wallpaper is conceptually a skin component): `WallpaperDefinition` SwiftUI catalog + `ReminderSettings+Wallpaper` extension resolver.
 
 ### `Sources/Optimizer/`
@@ -137,7 +137,7 @@ Self-contained GA + learning stack. Subfolders: `Anchors/`, `Constraints/`, `Fit
 
 Note: `Intents/` is no longer a subfolder here — it moved to `Bubo/Application/Intents/` on 2026-05-12 along with `IntentLearner` (and the then-whole `PreferenceLearner`). In PR #516, the `PreferenceLearner` core class moved back into `Sources/Optimizer/Learning/`; only its CloudSync bridge extension (`setupCloudSync()`, `pushToCloudSync()`) remains in `Bubo/Application/Learning/PreferenceLearner.swift`. `BuboOptimizer` still has zero service or persistence deps — the core class imports only Foundation and `BuboDomain`.
 
-`Orchestrator/` (renamed 2026-05-12 from `Core/` to disambiguate from `GeneticAlgorithm/` which was also called "core") holds `BuboOptimizer` and its extension files: `+Learning`, `+Diagnostics`, `+SpecializedPlanning`, `+Feedback`, `+Aliases`, `+Reoptimization`. The split was driven by code size (the original `BuboOptimizer.swift` was 1974 L) and by isolating the diagnostic-logging subsystem from the GA core. `GeneticAlgorithm/` (renamed 2026-05-12 from `GACore/`) is the GA engine itself.
+`Orchestrator/` (renamed 2026-05-12 from `Core/` to disambiguate from `GeneticAlgorithm/` which was also called "core") holds `BuboOptimizer` and its extension files: `+Learning`, `+Diagnostics`, `+Feedback`, `+Aliases`, `+Reoptimization`. The split was driven by code size (the original `BuboOptimizer.swift` was 1974 L) and by isolating the diagnostic-logging subsystem from the GA core. `GeneticAlgorithm/` (renamed 2026-05-12 from `GACore/`) is the GA engine itself.
 
 ## Known layer violations
 
@@ -148,7 +148,6 @@ Note: `Intents/` is no longer a subfolder here — it moved to `Bubo/Application
 | `Application/Optimizer/OptimizerService+Settings.swift` | `import SwiftUI` (2026-05-12) | Resolved. Dead import; `BacklogView` reference was a comment. Application layer is now strictly Foundation/SwiftData/Observation/os |
 | `Presentation/Views/Skins/Wallpaper/WallpaperDefinition.swift` | (moved out of Domain on 2026-05-11) | Resolved. `WallpaperDefinition` is a presentation-only catalog of SwiftUI colors/gradients; `ReminderSettings` keeps only the `selectedWallpaperID: String`. The ID→definition resolver is a `Presentation/Views/Skins/Wallpaper/` extension on `ReminderSettings` (`ReminderSettings+Wallpaper.swift`) |
 | `Presentation/Coordinators/BacklogInteractionCoordinator.swift` | Lives in `Presentation/` and imports `SwiftUI` (`Transferable`) | Compliant after the reorg — it's a UI-state coordinator, not a service. Lives in `Coordinators/` to make this status visible |
-| `Presentation/State/SlotPreviewCache.swift` | Imports `Observation` only (no SwiftUI) | Compliant. Lives here because it caches signals consumed by SwiftUI views |
 | Keychain identifier `"anthropic-api-key"` (`Application/Agent/AgentService.swift:66`) | Historical name from the pre-DeepSeek era | Kept intentionally — renaming would lose stored secrets on existing installs. Documented in `concepts/agent-service.md` |
 | `Infrastructure/Cloud/CloudSyncService.swift` `.shared` singleton | Historic global state inside an Infrastructure type | Flagged for refactor — `OptimizerService+Persistence` and `BacklogService` still call `CloudSyncService.shared.push(...)` directly instead of receiving a coordinator-injected reference |
 
