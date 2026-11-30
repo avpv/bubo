@@ -79,6 +79,8 @@ cat > "$APP/Info.plist" <<'PLIST'
   <string>Bubo can import tasks from your Reminders lists into the backlog for scheduling.</string>
   <key>NSRemindersFullAccessUsageDescription</key>
   <string>Bubo can import tasks from your Reminders lists into the backlog for scheduling.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>When you press Sync, Bubo asks Calendar to fetch the latest events from your calendar accounts.</string>
 </dict>
 </plist>
 PLIST
