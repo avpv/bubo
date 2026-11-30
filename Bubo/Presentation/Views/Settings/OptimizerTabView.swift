@@ -49,12 +49,12 @@ struct OptimizerTabView: View {
                 // legal end, and an end of 0:00 has no legal start.
                 Picker("Start", selection: $service.workingHoursStart) {
                     ForEach(0...22, id: \.self) { hour in
-                        Text("\(hour):00").tag(hour)
+                        Text(DS.hourLabel(hour)).tag(hour)
                     }
                 }
                 Picker("End", selection: $service.workingHoursEnd) {
                     ForEach(1...23, id: \.self) { hour in
-                        Text("\(hour):00").tag(hour)
+                        Text(DS.hourLabel(hour)).tag(hour)
                     }
                 }
                 VStack(alignment: .leading, spacing: DS.Spacing.xs) {
@@ -112,7 +112,7 @@ struct OptimizerTabView: View {
                             set: { optimizerService.optimizer.preferences.lunchWindowStart = $0; optimizerService.savePreferences() }
                         )) {
                             ForEach(0...23, id: \.self) { h in
-                                Text("\(h):00").tag(h)
+                                Text(DS.hourLabel(h)).tag(h)
                             }
                         }
                         .labelsHidden()
@@ -124,7 +124,7 @@ struct OptimizerTabView: View {
                             set: { optimizerService.optimizer.preferences.lunchWindowEnd = $0; optimizerService.savePreferences() }
                         )) {
                             ForEach(0...23, id: \.self) { h in
-                                Text("\(h):00").tag(h)
+                                Text(DS.hourLabel(h)).tag(h)
                             }
                         }
                         .labelsHidden()

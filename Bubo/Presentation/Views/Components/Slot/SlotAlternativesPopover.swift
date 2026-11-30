@@ -36,7 +36,7 @@ struct SlotAlternativesPopover: View {
 
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.setLocalizedDateFormatFromTemplate("H:mm")
+        f.timeStyle = .short
         return f
     }()
 
@@ -154,7 +154,7 @@ private struct AlternativeRow: View {
 
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.setLocalizedDateFormatFromTemplate("H:mm")
+        f.timeStyle = .short
         return f
     }()
 

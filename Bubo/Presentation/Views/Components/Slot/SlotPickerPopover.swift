@@ -163,8 +163,7 @@ struct SlotPickerPopover: View {
     }
 
     private var slotRangeLabel: String {
-        let fmt = DateFormatter()
-        fmt.setLocalizedDateFormatFromTemplate("H:mm")
+        let fmt = DS.timeFormatter
         return "\(fmt.string(from: slotStart))\u{2013}\(fmt.string(from: slotEnd))"
     }
 
@@ -530,7 +529,7 @@ struct SlotPickerPopover: View {
 
     private static let shortTimeFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.setLocalizedDateFormatFromTemplate("H:mm")
+        f.timeStyle = .short
         return f
     }()
 
@@ -865,7 +864,7 @@ private struct SlotPickerCandidateRow: View {
 
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.setLocalizedDateFormatFromTemplate("H:mm")
+        f.timeStyle = .short
         return f
     }()
 

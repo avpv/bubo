@@ -482,23 +482,23 @@ struct CommandPalette: View {
             HStack(spacing: DS.Spacing.sm) {
                 Image(systemName: "lifepreserver.fill")
                     .font(DS.Typography.body(skin: skin))
-                    .foregroundStyle(skin.resolvedDestructiveColor)
+                    .foregroundStyle(skin.resolvedWarningColor)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Lighten My Day")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(skin.resolvedDestructiveColor)
+                        .foregroundStyle(skin.resolvedWarningColor)
                     Text("Your energy looks low. Keeps your top 2 tasks, adds breaks, and ends the day by 18:00.")
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
                         .font(.footnote)
-                        .foregroundStyle(skin.resolvedDestructiveColor.opacity(DS.Opacity.overlayDark))
+                        .foregroundStyle(skin.resolvedWarningColor.opacity(DS.Opacity.overlayDark))
                 }
             }
             .padding(.vertical, DS.Spacing.sm)
             // md — the rescue text sits on the same axis as the rows
             // below it; the red band spans the card like a banner.
             .padding(.horizontal, DS.Spacing.md)
-            .background(skin.resolvedDestructiveColor.opacity(DS.Opacity.lightFill))
+            .background(skin.resolvedWarningColor.opacity(DS.Opacity.lightFill))
             .clipShape(RoundedRectangle(cornerRadius: DS.Size.subtleCornerRadius))
         }
         .buttonStyle(.plain)

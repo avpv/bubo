@@ -238,7 +238,7 @@ struct BacklogCapacityPopover: View {
                         .frame(width: 60, alignment: .leading)
                     Picker("Start", selection: $service.workingHoursStart) {
                         ForEach(0...23, id: \.self) { hour in
-                            Text("\(hour):00").tag(hour)
+                            Text(DS.hourLabel(hour)).tag(hour)
                         }
                     }
                     .labelsHidden()
@@ -249,7 +249,7 @@ struct BacklogCapacityPopover: View {
 
                     Picker("End", selection: $service.workingHoursEnd) {
                         ForEach(0...23, id: \.self) { hour in
-                            Text("\(hour):00").tag(hour)
+                            Text(DS.hourLabel(hour)).tag(hour)
                         }
                     }
                     .labelsHidden()
