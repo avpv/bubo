@@ -28,9 +28,9 @@ struct SyncStaleBannerRow: View {
     private var title: String {
         if let lastSync {
             let rel = Self.relativeFormatter.localizedString(for: lastSync, relativeTo: Date())
-            return "Calendar last refreshed \(rel)"
+            return "Calendar last synced \(rel)"
         }
-        return "Calendar hasn\u{2019}t refreshed yet"
+        return "Calendar hasn\u{2019}t synced yet"
     }
 
     var body: some View {

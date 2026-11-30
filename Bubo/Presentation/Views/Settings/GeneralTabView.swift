@@ -574,33 +574,33 @@ struct GeneralTabView: View {
                     Text("15 minutes").tag(15)
                     Text("30 minutes").tag(30)
                 } label: {
-                    Label("Refresh calendars every", systemImage: "arrow.clockwise")
+                    Label("Sync calendars every", systemImage: "arrow.clockwise")
                 }
 
                 if let lastSync = reminderService.lastSyncDate {
                     LabeledContent {
                         Text(lastSync.formatted(date: .abbreviated, time: .shortened))
                     } label: {
-                        Label("Last refresh", systemImage: "clock.arrow.circlepath")
+                        Label("Last sync", systemImage: "clock.arrow.circlepath")
                     }
                 }
 
                 if reminderService.isUsingCache {
-                    Label("Showing saved data \u{2014} the last refresh didn\u{2019}t finish.", systemImage: "internaldrive")
+                    Label("Showing saved data \u{2014} the last sync didn\u{2019}t finish.", systemImage: "internaldrive")
                         .foregroundStyle(skin.resolvedWarningColor)
                 }
 
                 if reminderService.isStale {
-                    Label("Refresh has stalled \u{2014} events may be out of date.", systemImage: "exclamationmark.arrow.circlepath")
+                    Label("Sync has stalled \u{2014} events may be out of date.", systemImage: "exclamationmark.arrow.circlepath")
                         .foregroundStyle(skin.resolvedWarningColor)
                 }
 
                 // The fix sits next to the diagnosis (PRINCIPLES §5).
-                Button("Refresh Now") {
-                    reminderService.syncNow()
+                Button("Sync Now") {
+                    reminderService.syncFromServers()
                 }
             } header: {
-                Text("Calendar Refresh")
+                Text("Calendar Sync")
             }
 
             Section {

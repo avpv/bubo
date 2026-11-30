@@ -288,8 +288,20 @@ class ReminderService {
 
     /// Sync unless the last successful sync is younger than `maxAge`
     /// seconds. The popover calls this on every open.
+    ///
+    /// (`syncFromServers` below is the stronger, user-initiated form.)
     func syncIfOlder(than maxAge: TimeInterval) {
         syncCoordinator.syncIfOlder(than: maxAge)
+    }
+
+    /// The Sync button. Beyond the ordinary sync it makes macOS itself
+    /// go to the calendar servers (`CalendarAppRefresher`) — the step
+    /// the user otherwise performs by opening Calendar. Whatever that
+    /// brings in arrives through the usual store-change push and the
+    /// post-sync re-fetches. User-initiated only.
+    func syncFromServers() {
+        CalendarAppRefresher.shared.reloadFromServers()
+        syncCoordinator.syncNow()
     }
 
     // MARK: - Local Events

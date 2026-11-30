@@ -150,7 +150,7 @@ extension MenuBarView {
             .frame(maxWidth: .infinity, alignment: .center)
         } else if settings.isCalendarSyncEnabled, reminderService.isStale {
             SyncStaleBannerRow(lastSync: reminderService.lastSyncDate) {
-                reminderService.syncNow()
+                reminderService.syncFromServers()
             }
             .frame(maxWidth: .infinity, alignment: .center)
         } else if cloudServices.isWarning {
