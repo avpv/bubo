@@ -9,7 +9,6 @@ struct CalendarsTabView: View {
     @Environment(ReminderSettings.self) var settings
     @Environment(SettingsViewModel.self) var viewModel
     @Environment(ReminderService.self) var reminderService
-    @Environment(CalDAVVerificationService.self) var calDAVVerifier
     @Environment(\.activeSkin) private var skin
 
     var body: some View {
@@ -20,7 +19,6 @@ struct CalendarsTabView: View {
 
             if settings.isCalendarSyncEnabled && viewModel.appleCalendarAccessGranted {
                 calendarSelectionSection
-                serverCheckSection
             }
         }
         .formStyle(.grouped)
@@ -47,89 +45,6 @@ struct CalendarsTabView: View {
             // that never routed through the in-app Connect button.
             AppleCalendarService.shared.rebuildStore()
             reminderService.syncNow()
-        }
-    }
-
-    // MARK: - Server check
-
-    /// Bubo's own read-only check against the account's CalDAV server.
-    /// macOS fetches server calendars on its own schedule and can lag
-    /// far behind (or wait until Calendar is opened); with this set up
-    /// Bubo asks the server directly which events still exist, hides
-    /// the ones deleted there and announces them — without waiting for
-    /// macOS. Nothing is written to the server or to Apple Calendar.
-    @ViewBuilder
-    private var serverCheckSection: some View {
-        @Bindable var calDAVVerifier = calDAVVerifier
-        Section {
-            Toggle(isOn: $calDAVVerifier.isEnabled) {
-                Text("Check events with the calendar server")
-                    .fontWeight(.regular)
-            }
-            .toggleStyle(.switch)
-
-            if calDAVVerifier.isEnabled {
-                TextField(
-                    "Server URL",
-                    text: $calDAVVerifier.serverURLString,
-                    prompt: Text(CalDAVVerificationService.serverURLExample)
-                )
-                .autocorrectionDisabled()
-
-                TextField(
-                    "Username",
-                    text: $calDAVVerifier.username,
-                    prompt: Text("name@example.com")
-                )
-                .autocorrectionDisabled()
-
-                SecureField("App password", text: $calDAVVerifier.appPassword)
-
-                // One Calendar account, so same-named calendars in other
-                // accounts are never touched.
-                Picker("Calendar account", selection: $calDAVVerifier.accountName) {
-                    Text("Select Account").tag("")
-                    ForEach(viewModel.appleCalendarsByAccount, id: \.account) { group in
-                        Text(group.account).tag(group.account)
-                    }
-                }
-
-                HStack {
-                    Button {
-                        Task { await calDAVVerifier.verifyNow() }
-                    } label: {
-                        if calDAVVerifier.isVerifying {
-                            ProgressView()
-                                .controlSize(.small)
-                            Text("Checking\u{2026}")
-                        } else {
-                            Label("Check Now", systemImage: "arrow.triangle.2.circlepath")
-                        }
-                    }
-                    .controlSize(.small)
-                    .disabled(calDAVVerifier.isVerifying)
-
-                    Spacer()
-
-                    if let error = calDAVVerifier.lastError {
-                        Text(error)
-                            .font(.footnote)
-                            .foregroundStyle(skin.resolvedDestructiveColor)
-                    } else if calDAVVerifier.lastVerification != nil {
-                        Text(calDAVVerifier.ghostKeys.isEmpty
-                            ? "All events confirmed on the server"
-                            : (calDAVVerifier.ghostKeys.count == 1
-                                ? "1 event deleted on the server \u{2014} hidden"
-                                : "\(calDAVVerifier.ghostKeys.count) events deleted on the server \u{2014} hidden"))
-                            .font(.footnote)
-                            .foregroundStyle(skin.resolvedTextSecondary)
-                    }
-                }
-            }
-        } header: {
-            Text("Server Check")
-        } footer: {
-            Text("Bubo asks the account\u{2019}s CalDAV server every 10 minutes which events still exist, hides the ones deleted there and notifies you \u{2014} without waiting for macOS to sync. Read-only: nothing is changed on the server or in Apple Calendar. Use an app password; it is stored in the Keychain.")
         }
     }
 

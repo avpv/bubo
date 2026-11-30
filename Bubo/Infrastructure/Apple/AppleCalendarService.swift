@@ -271,39 +271,6 @@ class AppleCalendarService {
         }
     }
 
-    /// The facts `CalDAVVerificationService` needs to check each external
-    /// occurrence against a CalDAV server: Bubo's occurrence / series ids
-    /// (identical scheme to `fetchEvents`, so verifier output can be used
-    /// as filter keys), the calendar + account titles for matching, and
-    /// the iCalendar UID EventKit keeps in
-    /// `calendarItemExternalIdentifier`. Same all-day / canceled /
-    /// declined / refresh filters as `fetchEvents` — the verifier should
-    /// only reason about events Bubo can actually display.
-    func externalEventSyncKeys(from: Date, to: Date) -> [ExternalEventSyncKey] {
-        let readStore = freshReadStore()
-        let predicate = readStore.predicateForEvents(withStart: from, end: to, calendars: nil)
-        return readStore.events(matching: predicate).compactMap { ek in
-            guard !ek.isAllDay, ek.status != .canceled else { return nil }
-            if let me = ek.attendees?.first(where: { $0.isCurrentUser }),
-               me.participantStatus == .declined {
-                return nil
-            }
-            guard ek.refresh() else { return nil }
-            let baseId = "apple_\(ek.eventIdentifier ?? UUID().uuidString)"
-            return ExternalEventSyncKey(
-                occurrenceId: "\(baseId)_\(ek.startDate.timeIntervalSince1970)",
-                seriesKey: ek.hasRecurrenceRules ? baseId : nil,
-                calendarTitle: ek.calendar.title,
-                accountName: ek.calendar.source.title,
-                uid: ek.calendarItemExternalIdentifier,
-                // Created or edited in the last 15 minutes: may not be
-                // on the server yet, so its absence there proves nothing.
-                recentlyModified: (ek.lastModifiedDate ?? ek.creationDate)
-                    .map { Date().timeIntervalSince($0) < 15 * 60 } ?? false
-            )
-        }
-    }
-
     /// Create a new event in Apple Calendar.
     /// - Parameters:
     ///   - event: The event data to create.

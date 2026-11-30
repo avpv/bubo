@@ -73,11 +73,6 @@ class ReminderService {
     private let calendarSource: any CalendarEventSource
 
     private var excludedOccurrences: Set<String> = []
-    /// Keys published by `CalDAVVerificationService` — calendar events
-    /// the server says no longer exist although EventKit still serves
-    /// them. Machine-derived and fully replaced on every verification
-    /// run; matched against an event's occurrence id or series id.
-    private var serverGhostKeys: Set<String> = []
     private var localRemindersOverrides: [String: [Int]] = [:]
     private var eventAttributeOverrides: [String: EventAttributeOverride] = [:]
 
@@ -201,14 +196,9 @@ class ReminderService {
         }
         self.syncCoordinator.onEventsUpdated = { [weak self] events, _ in
             guard let self = self else { return }
-            // Drop events the server check confirmed deleted before the
-            // slice reaches the UI or the notification scheduler —
-            // EventKit keeps serving them, so the filter runs on every
-            // emission, live and cached alike.
-            let visible = self.removingServerGhosts(from: events)
-            self.upcomingEvents = visible
-            self.scheduler.pruneFiredReminders(keepingEventIds: Set(visible.map { $0.id }))
-            self.scheduler.schedule(visible)
+            self.upcomingEvents = events
+            self.scheduler.pruneFiredReminders(keepingEventIds: Set(events.map { $0.id }))
+            self.scheduler.schedule(events)
         }
         // An event cancelled or retimed in the calendar by someone else
         // — say so right away instead of letting the row silently
@@ -366,55 +356,6 @@ class ReminderService {
             let expanded = RecurrenceExpander.expand(root, excludedIds: excludedOccurrences)
             for occurrence in expanded { scheduler.cancel(eventId: occurrence.id) }
             scheduler.schedule(expanded)
-        }
-    }
-
-    // MARK: - Server-confirmed deletions (CalDAV check)
-
-    private func removingServerGhosts(from events: [CalendarEvent]) -> [CalendarEvent] {
-        guard !serverGhostKeys.isEmpty else { return events }
-        return events.filter { event in
-            guard !serverGhostKeys.contains(event.id) else { return false }
-            guard let seriesId = event.seriesId else { return true }
-            return !serverGhostKeys.contains(seriesId)
-        }
-    }
-
-    /// Apply a fresh ghost set from `CalDAVVerificationService`. Newly
-    /// ghosted events leave the visible slice at once, with their
-    /// reminder timers; if the new set un-hides anything — the event is
-    /// back on the server, or the check was switched off — a re-sync
-    /// brings those events straight back from EventKit.
-    ///
-    /// `notify` is false only for the launch-time seeding of the
-    /// persisted set: those deletions were already announced in an
-    /// earlier run.
-    func applyServerGhostKeys(_ keys: Set<String>, notify: Bool = true) {
-        guard keys != serverGhostKeys else { return }
-        let unhidesSomething = !serverGhostKeys.subtracting(keys).isEmpty
-        serverGhostKeys = keys
-
-        let visible = removingServerGhosts(from: upcomingEvents)
-        if visible.count != upcomingEvents.count {
-            let visibleIds = Set(visible.map { $0.id })
-            let dropped = upcomingEvents.filter { !visibleIds.contains($0.id) }
-            for event in dropped {
-                scheduler.cancel(eventId: event.id)
-            }
-            upcomingEvents = visible
-            syncCoordinator.cacheEvents(upcomingEvents)
-            // The server check just learned what macOS hasn't told us
-            // yet — this is the earliest moment the user can hear that
-            // a meeting is gone.
-            if notify {
-                let now = Date()
-                scheduler.notifyExternalChanges(
-                    dropped.filter { $0.startDate > now }.map { ExternalCalendarChange.removed($0) }
-                )
-            }
-        }
-        if unhidesSomething {
-            syncCoordinator.syncNow()
         }
     }
 
