@@ -1172,6 +1172,12 @@ Append-only chronological record of wiki operations. Newest at the bottom. See `
 - **Touched:** wiki/architecture/event-pipeline.md
 - **Notes:** Sync start moved from `MenuBarView.handleAppear` to `BuboApp.init`; `EventKitSyncCoordinator` gains idempotent `start()`, `syncIfOlder(than:)` (popover open), `handleWake()` and a one-shot `rebuildStore()` on an access grant (`CalendarEventSource` protocol + fake gain `rebuildStore`). `MenuBarView.runQuickAction` and `TriggerEngine.executeSubgraph` now apply `.partialSuccess` results instead of only `.success` — backlog tasks are droppable, so "Schedule backlog" on a full day previously reported "Planned N of M" and applied nothing. Not verified by build or test run: no Swift toolchain in the authoring environment. Other pages citing the touched files (services, views, intents, menu-bar-popover) not re-synced.
 
+## [2026-11-30] ingest | PR #610 — Sync at launch, refresh on open/wake, partial optimizer plans
+
+- **Trigger:** PR #610 (b2aba239c2ec)
+- **Touched:** wiki/modules/app.md, wiki/concepts/menu-bar-popover.md, wiki/concepts/intents.md, wiki/architecture/event-pipeline.md
+- **Notes:** Follow-up to the in-PR ingest, which only covered event-pipeline. Added launch-time sync start to `BuboApp` (app.md), popover-open `syncIfOlder(than: 10)` and partial-plan quick actions (menu-bar-popover.md), `TriggerEngine` partial auto-apply (intents.md); corrected event-pipeline's "never rebuilds the store / only from Settings" claim and its stale `syncNow()` line ref. Skipped: tests.md, layered-structure.md, overview.md (no cited fact changed). Drift for a human: most `App.swift:NNN` line refs in app.md and menu-bar-popover.md predate several PRs (pages assume a 320-line file; it is 403) and were not re-based here.
+
 ## [2026-11-30] refactor | Removed eight unreferenced source files
 
 - **Trigger:** branch claude/determined-meitner-wzkz16 (human request: delete legacy code)
@@ -1195,4 +1201,3 @@ Append-only chronological record of wiki operations. Newest at the bottom. See `
 - **Trigger:** branch claude/determined-meitner-wzkz16 (user report: new calendar events do not appear)
 - **Touched:** wiki/architecture/event-pipeline.md
 - **Notes:** `AppleCalendarService.fetchEvents` treats a `selectedCalendarIds` list with no surviving calendar as "all calendars". Candidate cause only; root cause of the report is not confirmed. Not built or run.
-

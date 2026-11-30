@@ -2,7 +2,7 @@
 
 > **Kind:** concept
 > **Sources:** Bubo/Application/Intents/, Bubo/Application/Learning/IntentLearner.swift, Bubo/Presentation/Views/CommandPalette/CommandPalette.swift, Bubo/Presentation/Views/CommandPalette/CommandPalette+PowerMode.swift, Bubo/Presentation/Views/CommandPalette/CommandPalette+Status.swift, Bubo/Presentation/Views/CommandPalette/CommandPalette+Actions.swift
-> **Last ingest:** 2026-11-30 (rev: added "Palette copy" section. Earlier revisions: see log)
+> **Last ingest:** 2026-11-30 (rev: added "Palette copy" section; PR #610: `TriggerEngine` auto-apply accepts partial plans). Prior: 2026-05-14 (rev: line refs into `IntentCompiler.swift` bumped by +2 (`execute` `:37`, `@MainActor` `:22`/struct `:23`, deps block `:25–33`, requestId `:45`); various +1 drifts fixed; `IntentLearner.swift` row repathed — it lives in `Bubo/Application/Learning/`, not `Optimizer/Learning/`)
 > **Related:** [`agent-service.md`](agent-service.md), [`fitness-objectives.md`](fitness-objectives.md), [`genetic-algorithm.md`](genetic-algorithm.md)
 
 ## What
@@ -53,7 +53,7 @@ The intent system **replaces** an earlier "recipe" system (`ScheduleIntent.swift
 | `LLMIntentBridge.swift` | `struct LLMIntentBridge` (`:16`) | Parses LLM-generated JSON intents and executes via `IntentCompiler` |
 | `SuggestionEngine.swift` | `final class SuggestionEngine` (`:28`, `@MainActor @Observable`) | Composes smart optimization requests from context. Additive composition of `Signal`s and `ContextLayer`s with cardinality conflict resolution and attribution mapping |
 | `QuickActionRanker.swift` | `struct QuickActionRanker` (`:24`, `@MainActor`), `struct QuickActionCandidate` (`:378`), `enum ContextSignal` (`:387`) | Ranks quick actions using a Hacker-News-inspired scoring algorithm. Context signals boost relevant actions; usage history makes frequently-accepted actions rise |
-| `TriggerEngine.swift` | `final class TriggerEngine` (`:18`, `@MainActor @Observable`) | Executes optimization requests based on triggers. **Scheduled** (`.daily`, `.weekly`) and **reactive** (`.onEventDeleted`, `.onNewEvent`, `.onCalendarSync`) sourced from `SubgraphRegistry` |
+| `TriggerEngine.swift` | `final class TriggerEngine` (`:18`, `@MainActor @Observable`) | Executes optimization requests based on triggers. **Scheduled** (`.daily`, `.weekly`) and **reactive** (`.onEventDeleted`, `.onNewEvent`, `.onCalendarSync`) sourced from `SubgraphRegistry`. `executeSubgraph` (`:196`) auto-applies scenario 0 when `result.optimizerResult != nil` (`:214`) — `.partialSuccess` included since PR #610, matching the popover quick actions |
 | `PomodoroConfigResolver.swift` | `struct PomodoroResolverTuning` (`:12`), `struct PomodoroResolveSignals` (`:59`), `enum PomodoroConfigResolver` (`:115`) | Centralises every magic number used by the resolver. Inspectable, unit-testable, overridable. Named minute-valued fields with justification |
 | `BacklogTaskCohesion.swift` | `enum BacklogTaskCohesion` (`:13`) | Similarity policy for grouping backlog tasks inside a single `.focusBurst` session. Reusable wherever the optimizer needs a "these belong together" signal |
 
