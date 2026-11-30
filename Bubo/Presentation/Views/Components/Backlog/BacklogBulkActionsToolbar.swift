@@ -16,6 +16,9 @@ struct BacklogBulkActionsToolbar: View {
     /// Whether the host wired an `onScheduleBacklog` callback. Gates the
     /// Schedule segment independently of `hasSelection`.
     let canSchedule: Bool
+    /// Whether any selected task has a deadline — «+1d / +7d» only
+    /// postpone existing deadlines, so they dim when there is none.
+    var canPostpone: Bool = true
     let onSchedule: () -> Void
     let onDeferOneDay: () -> Void
     let onDeferOneWeek: () -> Void
@@ -64,16 +67,20 @@ struct BacklogBulkActionsToolbar: View {
                 segmentedBulkButton(
                     label: "+1d",
                     icon: "arrow.right",
-                    enabled: hasSelection,
-                    help: "Postpone the deadline of every selected task by 1 day"
+                    enabled: hasSelection && canPostpone,
+                    help: canPostpone
+                        ? "Postpone the deadlines of the selected tasks by 1 day"
+                        : "None of the selected tasks has a deadline"
                 ) {
                     onDeferOneDay()
                 }
                 segmentedBulkButton(
                     label: "+7d",
                     icon: "arrow.right.to.line",
-                    enabled: hasSelection,
-                    help: "Postpone the deadline of every selected task by 1 week"
+                    enabled: hasSelection && canPostpone,
+                    help: canPostpone
+                        ? "Postpone the deadlines of the selected tasks by 1 week"
+                        : "None of the selected tasks has a deadline"
                 ) {
                     onDeferOneWeek()
                 }

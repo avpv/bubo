@@ -152,6 +152,7 @@ struct BacklogFullscreenView: View {
                 BacklogBulkActionsToolbar(
                     count: model.selectedTaskIds.count,
                     canSchedule: onScheduleTasks != nil || onScheduleBacklog != nil,
+                    canPostpone: model.selectionHasDeadline,
                     onSchedule: { bulkSchedule() },
                     onDeferOneDay: { model.bulkDefer(days: 1) },
                     onDeferOneWeek: { model.bulkDefer(days: 7) },

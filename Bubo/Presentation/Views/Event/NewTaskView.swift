@@ -219,23 +219,7 @@ struct NewTaskView: View {
                     // subtasks. Hidden by default so the form reads as
                     // "title + three switches" until the user opts in.
                     sectionBlock {
-                        Button {
-                            withAnimation(skin.resolvedMicroAnimation) {
-                                showMoreOptions.toggle()
-                            }
-                        } label: {
-                            HStack(spacing: DS.Spacing.xs) {
-                                Text("More options")
-                                    .font(.footnote.weight(.regular))
-                                    .foregroundStyle(skinAccent)
-                                Image(systemName: showMoreOptions ? "chevron.up" : "chevron.down")
-                                    .font(.footnote)
-                                    .foregroundStyle(skinAccent)
-                                Spacer()
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .padding(DS.Spacing.md)
+                        MoreOptionsDisclosure(isExpanded: $showMoreOptions, tint: skinAccent)
                     }
 
                     if showMoreOptions {

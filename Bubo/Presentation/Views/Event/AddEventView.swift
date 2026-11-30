@@ -356,23 +356,7 @@ struct AddEventView: View {
                     // More options — collapsed by default for new events
                     if !isExternal {
                         sectionBlock {
-                            Button {
-                                withAnimation(skin.resolvedMicroAnimation) {
-                                    showMoreOptions.toggle()
-                                }
-                            } label: {
-                                HStack(spacing: DS.Spacing.xs) {
-                                    Text("More options")
-                                        .font(.footnote.weight(.regular))
-                                        .foregroundStyle(skinAccent)
-                                    Image(systemName: showMoreOptions ? "chevron.up" : "chevron.down")
-                                        .font(.footnote)
-                                        .foregroundStyle(skinAccent)
-                                    Spacer()
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .padding(DS.Spacing.md)
+                            MoreOptionsDisclosure(isExpanded: $showMoreOptions, tint: skinAccent)
                         }
                     }
 

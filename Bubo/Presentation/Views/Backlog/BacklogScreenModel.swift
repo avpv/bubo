@@ -411,20 +411,28 @@ final class BacklogScreenModel {
 
     // MARK: Mutations — bulk
 
-    /// Push every selected task's deadline forward by `days` as one undo unit.
+    /// True when at least one selected task has a deadline to postpone —
+    /// gates the bulk bar's «+1d / +7d» segments.
+    var selectionHasDeadline: Bool {
+        selectedTasks.contains { $0.deadline != nil }
+    }
+
+    /// Push the deadline of every selected task THAT HAS ONE forward by
+    /// `days`, as one undo unit. Tasks without a deadline are left
+    /// alone — «postpone» must not invent a due date (same rule as the
+    /// per-row menu).
     func bulkDefer(days: Int) {
-        let snapshots = selectedTasks
+        let snapshots = selectedTasks.filter { $0.deadline != nil }
         guard !snapshots.isEmpty else { return }
         Haptics.tap()
         let cal = Calendar.current
         withAnimation(DS.Animation.motionAware(DS.Animation.standard, reduceMotion: reduceMotion)) {
             for task in snapshots {
+                guard let base = task.deadline,
+                      let pushed = cal.date(byAdding: .day, value: days, to: base) else { continue }
                 var updated = task
-                let base = task.deadline ?? cal.startOfDay(for: Date())
-                if let pushed = cal.date(byAdding: .day, value: days, to: base) {
-                    updated.deadline = pushed
-                    backlogService.updateTask(updated)
-                }
+                updated.deadline = pushed
+                backlogService.updateTask(updated)
             }
         }
         exitSelection()

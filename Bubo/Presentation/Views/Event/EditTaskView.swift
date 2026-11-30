@@ -309,23 +309,7 @@ struct EditTaskView: View {
 
                     // More options — collapsed by default for a clean read.
                     sectionBlock {
-                        Button {
-                            withAnimation(skin.resolvedMicroAnimation) {
-                                showMoreOptions.toggle()
-                            }
-                        } label: {
-                            HStack(spacing: DS.Spacing.xs) {
-                                Text("More options")
-                                    .font(.footnote.weight(.regular))
-                                    .foregroundStyle(skinAccent)
-                                Image(systemName: showMoreOptions ? "chevron.up" : "chevron.down")
-                                    .font(.footnote)
-                                    .foregroundStyle(skinAccent)
-                                Spacer()
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .padding(DS.Spacing.md)
+                        MoreOptionsDisclosure(isExpanded: $showMoreOptions, tint: skinAccent)
                     }
 
                     if showMoreOptions {
@@ -891,5 +875,41 @@ struct EditTaskView: View {
         updated.tags = tags.compactMap(BacklogTask.normalizeTag)
         updated.dependsOn = dependsOn
         return updated
+    }
+}
+
+// MARK: - More options disclosure
+
+/// The «More options» row shared by New Event, New Task and Edit Task —
+/// one label, one chevron, one animation, one hit target. It used to be
+/// three pasted copies; the whole row is now clickable (the copies only
+/// reacted on the text and glyph) and announces its state.
+struct MoreOptionsDisclosure: View {
+    @Binding var isExpanded: Bool
+    let tint: Color
+
+    @Environment(\.activeSkin) private var skin
+
+    var body: some View {
+        Button {
+            withAnimation(skin.resolvedMicroAnimation) {
+                isExpanded.toggle()
+            }
+        } label: {
+            HStack(spacing: DS.Spacing.xs) {
+                Text(isExpanded ? "Fewer options" : "More options")
+                    .font(.footnote.weight(.regular))
+                    .foregroundStyle(tint)
+                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                    .font(.footnote)
+                    .foregroundStyle(tint)
+                Spacer()
+            }
+            .padding(DS.Spacing.md)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("More options")
+        .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
     }
 }
