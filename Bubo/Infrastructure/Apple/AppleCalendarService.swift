@@ -32,15 +32,45 @@ class AppleCalendarService {
 
     private var storeChangedObserver: Any?
 
+    /// Freshness of the change-push channel: the later of «shared store
+    /// (re)created» and «last `EKEventStoreChanged` received». The sync
+    /// coordinator's self-heal reads it to tell a quiet calendar from a
+    /// dead `calendard` connection.
+    private(set) var lastPushActivityAt = Date()
+
     private init() {
-        // Forward EKEventStoreChanged to our own notification on main queue
+        subscribeToStoreChanges()
+    }
+
+    /// Forward `EKEventStoreChanged` from the CURRENT shared store to our
+    /// own notification on the main queue. Re-run after every rebuild —
+    /// the observer is bound to one store instance.
+    private func subscribeToStoreChanges() {
+        if let observer = storeChangedObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
         storeChangedObserver = NotificationCenter.default.addObserver(
             forName: .EKEventStoreChanged,
             object: store,
             queue: .main
-        ) { _ in
+        ) { [weak self] _ in
+            self?.lastPushActivityAt = Date()
             NotificationCenter.default.post(name: Self.calendarDataChanged, object: nil)
         }
+    }
+
+    /// A throwaway store for one read. The shared store is long-lived
+    /// (it carries the change pushes and the writes), and a long-lived
+    /// `EKEventStore` whose connection to `calendard` silently died —
+    /// sleep/wake is the usual killer — keeps answering from the
+    /// snapshot it had at that moment: events deleted on the server stay
+    /// on the timeline for days, and `EKEvent.refresh()` confirms them
+    /// from the same frozen snapshot. A new store connects afresh and
+    /// reads the database as it is now. One XPC handshake per sync; the
+    /// `EKEvent`s it returns are mapped to value types before it goes
+    /// away.
+    private func freshReadStore() -> EKEventStore {
+        EKEventStore()
     }
 
     deinit {
@@ -82,7 +112,7 @@ class AppleCalendarService {
 
     /// List all calendars available in the system Calendar.app, grouped by source/account.
     func listCalendars() -> [CalendarInfo] {
-        store.calendars(for: .event).map { cal in
+        freshReadStore().calendars(for: .event).map { cal in
             CalendarInfo(
                 id: cal.calendarIdentifier,
                 title: cal.title,
@@ -134,26 +164,31 @@ class AppleCalendarService {
     /// what made external edits (new / deleted events) stop reaching
     /// the app.
     func rebuildStore() {
-        if let observer = storeChangedObserver {
-            NotificationCenter.default.removeObserver(observer)
-        }
         store = EKEventStore()
-        storeChangedObserver = NotificationCenter.default.addObserver(
-            forName: .EKEventStoreChanged,
-            object: store,
-            queue: .main
-        ) { _ in
-            NotificationCenter.default.post(name: Self.calendarDataChanged, object: nil)
-        }
+        lastPushActivityAt = Date()
+        subscribeToStoreChanges()
+    }
+
+    /// Replace a shared store whose push connection is dead (or presumed
+    /// dead after sleep). Reads are already correct — they use a fresh
+    /// store — so this only restores live `EKEventStoreChanged` delivery
+    /// and gives writes a working connection. The single entry point for
+    /// coordinator-initiated rebuilds, so the «never on the periodic
+    /// sync path» rule above stays auditable.
+    func rebuildForSelfHeal(reason: String) {
+        appleCalendarLogger.warning("store_rebuilt reason=\(reason)")
+        rebuildStore()
     }
 
     /// Fetch events from selected Apple calendars within a date range.
     func fetchEvents(from: Date, to: Date, onlyCalendarIds: [String] = []) -> [CalendarEvent] {
+        // Every read goes through a fresh store — see `freshReadStore`.
+        let readStore = freshReadStore()
         let calendars: [EKCalendar]?
         if onlyCalendarIds.isEmpty {
             calendars = nil
         } else {
-            let matched = store.calendars(for: .event).filter {
+            let matched = readStore.calendars(for: .event).filter {
                 onlyCalendarIds.contains($0.calendarIdentifier)
             }
             if matched.isEmpty {
@@ -168,8 +203,8 @@ class AppleCalendarService {
             }
         }
 
-        let predicate = store.predicateForEvents(withStart: from, end: to, calendars: calendars)
-        let ekEvents = store.events(matching: predicate)
+        let predicate = readStore.predicateForEvents(withStart: from, end: to, calendars: calendars)
+        let ekEvents = readStore.events(matching: predicate)
 
         return ekEvents.compactMap { ek in
             guard !ek.isAllDay else { return nil }

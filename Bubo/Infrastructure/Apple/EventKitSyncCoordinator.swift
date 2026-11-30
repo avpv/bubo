@@ -240,6 +240,39 @@ final class EventKitSyncCoordinator {
         syncNow()
     }
 
+    // MARK: - Push-Connection Self-Heal
+
+    /// A live `calendard` connection announces every database change via
+    /// `EKEventStoreChanged` within seconds. So when a poll-driven fetch
+    /// discovers a CHANGED event set while the push channel has been
+    /// silent for a long stretch, the connection is dead — rebuild it.
+    /// Invisible to the user by design: the fetch that found the diff
+    /// already returned correct data (reads use a fresh store); this
+    /// only restores the live channel so the next edit arrives without
+    /// waiting for the poll timer. A false positive (an event simply
+    /// ended, so the set changed with no push) costs one cheap rebuild.
+    static let pushSilenceThreshold: TimeInterval = 10 * 60
+    /// Floor between two self-heals so a persistent daemon problem can't
+    /// make the app thrash rebuilding its store.
+    static let selfHealCooldown: TimeInterval = 30 * 60
+
+    private var lastSelfHealAt: Date?
+
+    /// `now` is injectable so tests can drive the silence and cooldown
+    /// windows with a simulated clock.
+    func selfHealPushConnectionIfDead(eventsChanged: Bool, now: Date = Date()) {
+        guard eventsChanged else { return }
+        let silence = now.timeIntervalSince(calendarSource.lastPushActivityAt)
+        guard silence > Self.pushSilenceThreshold else { return }
+        if let last = lastSelfHealAt, now.timeIntervalSince(last) < Self.selfHealCooldown {
+            return
+        }
+        lastSelfHealAt = now
+        eventKitSyncLogger.warning("push_connection_dead silence_s=\(Int(silence))")
+        calendarSource.rebuildForSelfHeal(reason: "push_connection_dead")
+        calendarSource.triggerRemoteRefresh()
+    }
+
     private func scheduleAppleCalendarRefresh(after delay: Duration = .seconds(1)) {
         pendingAppleRefreshTask?.cancel()
         pendingAppleRefreshTask = Task { @MainActor [weak self] in
@@ -253,6 +286,13 @@ final class EventKitSyncCoordinator {
     /// the past by now) and sync shortly after. No-op before `start()`.
     func handleWake() {
         guard hasStarted else { return }
+        // Sleep is the usual killer of the shared store's connection to
+        // `calendard`: after wake it can stay silent indefinitely. Swap
+        // it for a fresh one up front instead of waiting for the
+        // self-heal to prove it dead.
+        if settings.isCalendarSyncEnabled, calendarSource.hasAccess {
+            calendarSource.rebuildForSelfHeal(reason: "wake_from_sleep")
+        }
         startSyncTimer()
         scheduleAppleCalendarRefresh(after: .seconds(3))
     }
@@ -306,15 +346,25 @@ final class EventKitSyncCoordinator {
         // (iCloud, Google, Exchange, CalDAV). The pull is async — when it
         // lands, `EKEventStoreChanged` fires and the observer in `init`
         // schedules another sync, so late-arriving remote changes reach
-        // us without polling. The store itself is long-lived on purpose:
+        // us without polling. The SHARED store is long-lived on purpose:
         // an earlier revision rebuilt it here on every sync, which tore
         // down the `calendard` IPC connection that delivers those change
         // pushes — external edits (new / deleted events) then simply
         // never arrived until the next timer tick, and often not even
         // then, because the rebuild also aborted the in-flight refresh.
+        // READS, however, go through a throwaway store per fetch
+        // (`AppleCalendarService.freshReadStore`), so a shared store
+        // whose daemon connection silently died can never serve a stale
+        // snapshot — deleted events lingering for days was that failure.
         calendarSource.triggerRemoteRefresh()
 
         let events = fetchAndApplyOverrides()
+
+        // The first emission proves nothing (no baseline); any later
+        // diff that arrived without a push is the dead-connection tell.
+        selfHealPushConnectionIfDead(
+            eventsChanged: lastEmittedEvents != nil && events != lastEmittedEvents
+        )
 
         lastSyncDate = Date()
         isSyncing = false
@@ -380,6 +430,8 @@ final class EventKitSyncCoordinator {
 
         let events = fetchAndApplyOverrides()
         guard events != lastEmittedEvents else { return }
+
+        selfHealPushConnectionIfDead(eventsChanged: lastEmittedEvents != nil)
 
         lastSyncDate = Date()
         isStale = false
