@@ -299,6 +299,8 @@ struct CommandPalette: View {
                         .foregroundStyle(skin.resolvedTextTertiary)
                 }
                 .buttonStyle(.plain)
+                .help(searchText.isEmpty ? "Close" : "Clear search")
+                .accessibilityLabel(searchText.isEmpty ? "Close" : "Clear search")
             }
         }
         .padding(.horizontal, DS.Spacing.md)
@@ -333,6 +335,7 @@ struct CommandPalette: View {
 
     private var placeholder: String {
         if seedEvent != nil { return "What to do with this event?" }
+        if seedTask != nil { return "What to do with this task?" }
         if seedSlotMinutes != nil { return "Fill this slot\u{2026}" }
         // Names what the field actually searches (HIG search fields:
         // placeholder text reinforces the scope of the search).
@@ -422,9 +425,17 @@ struct CommandPalette: View {
     @ViewBuilder
     private var footer: some View {
         HStack(spacing: DS.Spacing.md) {
-            hint("↵", selectedIndex < visibleItems.count
-                 ? visibleItems[selectedIndex].label
-                 : (searchText.isEmpty ? "run" : "Ask AI"))
+            // ↩ must name what `handleSubmit` will actually do: the
+            // composed request in power mode, else the selected row,
+            // else the AI fallback. With nothing to run the hint is
+            // omitted rather than promising a no-op «run».
+            if showPowerMode, composedRequest != nil {
+                hint("↵", "run custom plan")
+            } else if selectedIndex < visibleItems.count {
+                hint("↵", visibleItems[selectedIndex].label)
+            } else if !searchText.isEmpty {
+                hint("↵", "ask AI")
+            }
             if visibleItems.count > 1 {
                 hint("↑↓", "select")
             }
@@ -473,10 +484,12 @@ struct CommandPalette: View {
                     .font(DS.Typography.body(skin: skin))
                     .foregroundStyle(skin.resolvedDestructiveColor)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Unload my day (Burnout Rescue)")
+                    Text("Lighten My Day")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(skin.resolvedDestructiveColor)
-                    Text("Energy level is low. Defer everything except the 2 top tasks.")
+                    Text("Your energy looks low. Keeps your top 2 tasks, adds breaks, and ends the day by 18:00.")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
                         .font(.footnote)
                         .foregroundStyle(skin.resolvedDestructiveColor.opacity(DS.Opacity.overlayDark))
                 }
@@ -516,17 +529,28 @@ struct CommandPalette: View {
             }
 
             if visibleItems.isEmpty && !searchText.isEmpty {
-                HStack(spacing: DS.Spacing.sm) {
-                    Image(systemName: "sparkles")
-                        .font(DS.Typography.body(skin: skin))
-                        .foregroundStyle(skin.accentColor)
-                        .frame(width: 18)
-                    Text("Ask AI: \u{201C}\(searchText)\u{201D}")
-                        .font(.subheadline.weight(.regular))
-                        .foregroundStyle(skin.resolvedTextPrimary)
+                // A row that names a verb must respond to a click
+                // (§5) — it used to be inert text reachable only via ↩.
+                Button {
+                    askAI(searchText)
+                } label: {
+                    HStack(spacing: DS.Spacing.sm) {
+                        Image(systemName: "sparkles")
+                            .font(DS.Typography.body(skin: skin))
+                            .foregroundStyle(skin.accentColor)
+                            .frame(width: 18)
+                        Text("Ask AI: \u{201C}\(searchText)\u{201D}")
+                            .font(.subheadline.weight(.regular))
+                            .foregroundStyle(skin.resolvedTextPrimary)
+                            .lineLimit(2)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, DS.Spacing.sm)
+                    .padding(.horizontal, DS.Spacing.md)
+                    .contentShape(Rectangle())
                 }
-                .padding(.vertical, DS.Spacing.sm)
-                .padding(.horizontal, DS.Spacing.md)
+                .buttonStyle(.plain)
+                .help("Describe the plan in your own words \u{2014} the assistant turns it into planner rules")
             }
         }
         // No outer inset: every palette section shares one md text
@@ -655,6 +679,8 @@ struct CommandPalette: View {
             .help(showAllIntents
                   ? "Hide the full preset catalogue"
                   : "Show every preset (\(totalCount) total)")
+            .accessibilityLabel("All presets, \(totalCount)")
+            .accessibilityValue(showAllIntents ? "Expanded" : "Collapsed")
 
             if showAllIntents {
                 ForEach(categories) { category in
@@ -851,7 +877,8 @@ struct CommandPalette: View {
                             .frame(width: 20, height: 20)
                     }
                     .buttonStyle(.plain)
-                    .help("Customize")
+                    .help("Customize this plan (\u{2325}E)")
+                    .accessibilityLabel("Customize this plan")
                 }
             }
             .padding(.vertical, isTop ? DS.Spacing.sm : DS.Spacing.xs)

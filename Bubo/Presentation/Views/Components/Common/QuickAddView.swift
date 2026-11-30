@@ -44,9 +44,9 @@ struct QuickAddView: View {
                     .symbolRenderingMode(.hierarchical)
 
                 TextField(
-                    "Add a task\u{2026}",
+                    "New task",
                     text: $text,
-                    prompt: Text("Write report 30m")
+                    prompt: Text("New task \u{2014} try \u{201C}Write report 30m\u{201D}")
                         .foregroundStyle(skin.resolvedTextTertiary)
                 )
                 .textFieldStyle(.plain)
@@ -74,7 +74,7 @@ struct QuickAddView: View {
                     Text("\u{00B7}")
                     Text("\u{21E7}\u{21A9} Details")
                     Text("\u{00B7}")
-                    Text("Esc to cancel")
+                    Text("Esc Cancel")
                 }
                 .font(DS.Typography.machineHint)
                 .foregroundStyle(skin.resolvedTextTertiary)
@@ -87,8 +87,17 @@ struct QuickAddView: View {
                     Text(interpretationLabel)
                         .font(DS.Typography.machineHint)
                         .foregroundStyle(skin.resolvedTextTertiary)
+                        .accessibilityLabel("Will create \(interpretationLabel)")
+                    Spacer(minLength: DS.Spacing.sm)
+                    // The commit keys stay visible while typing — the
+                    // resting hints above disappear with the first
+                    // keystroke, which hid ⇧↩ exactly when it applies.
+                    Text("\u{21A9} Add \u{00B7} \u{21E7}\u{21A9} Details")
+                        .font(DS.Typography.machineHint)
+                        .foregroundStyle(skin.resolvedTextTertiary)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
-                .accessibilityLabel("Will create \(interpretationLabel)")
             }
         }
         .padding(.horizontal, DS.Spacing.md)

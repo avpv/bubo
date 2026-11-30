@@ -218,7 +218,7 @@ struct TimerScreenView: View {
                                 .foregroundStyle(skinAccent)
                         }
                         .buttonStyle(.borderless)
-                        .help("Return to event list")
+                        .help("Back to the timeline")
                     }
                     Button {
                         Haptics.tap()
@@ -302,6 +302,11 @@ struct TimerScreenView: View {
                                 timerRow(components, size: 32)
                             }
                         }
+                        // One spoken fact instead of «05» «m» «12» «s»
+                        // fragments re-announced every second.
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(statusLabel(now))
+                        .accessibilityValue(ended ? "" : spokenRemaining(components))
                     }
                     .scaleEffect(scrubArmed ? 1.03 : 1.0)
                     .animation(skin.resolvedMicroAnimation, value: scrubArmed)
@@ -314,6 +319,10 @@ struct TimerScreenView: View {
                     .gesture(scrubGesture(now: now),
                              including: canScrub(now: now) ? .gesture : .none)
                     .overlay(scrubBadge.padding(.top, DS.Size.timerRingDiameter * 0.55))
+                    // The ring's two drag gestures had no visible or
+                    // hover affordance at all — the tooltip is the one
+                    // place a pointer user can learn they exist.
+                    .help(scrubHelp(now: now))
                     .staggeredEntrance(index: 0)
 
                     // Pomodoro segment indicator — round number and work/break status.
@@ -464,6 +473,22 @@ struct TimerScreenView: View {
             && !event.isRecurring
             && (event.eventType == .standard || event.eventType == .pomodoro)
             && isInProgress(now)
+    }
+
+    /// Hover copy for the ring — names only the gestures that are
+    /// actually wired for this event; empty (no tooltip) otherwise.
+    private func scrubHelp(now: Date) -> String {
+        guard canScrub(now: now) else { return "" }
+        switch (onAdjustEndDate != nil, onShiftSchedule != nil) {
+        case (true, true):
+            return "Drag sideways to end later or sooner \u{00B7} drag down to pause"
+        case (true, false):
+            return "Drag sideways to end later or sooner"
+        case (false, true):
+            return "Drag down to pause"
+        case (false, false):
+            return ""
+        }
     }
 
     /// J9: drag-down threshold (in points) before the vertical pause
@@ -669,14 +694,30 @@ struct TimerScreenView: View {
         if hasEnded(now) { return "Ended" }
         if isInProgress(now), let phase = currentPhase(now) {
             switch phase.kind {
-            case .work(let round, let total): return "Work \(round) / \(total)"
-            case .shortBreak:                 return "Break"
-            case .longBreak:                  return "Long break"
-            case .done:                       return "Ended"
+            // The phase name and «Round 1 of 4» live in the capsule
+            // right under the ring (plus the round dots) — the ring
+            // caption only says what the digits count (§3).
+            case .work, .shortBreak, .longBreak: return "Remaining"
+            case .done:                          return "Ended"
             }
         }
         if isInProgress(now) { return "Ends in" }
         return "Starts in"
+    }
+
+    /// VoiceOver phrasing for the ring digits: «5 minutes, 12 seconds».
+    private func spokenRemaining(_ components: [TimeComponent]) -> String {
+        components.map { comp -> String in
+            let n = Int(comp.value) ?? 0
+            let unit: String
+            switch comp.id {
+            case "d": unit = n == 1 ? "day" : "days"
+            case "h": unit = n == 1 ? "hour" : "hours"
+            case "m": unit = n == 1 ? "minute" : "minutes"
+            default:  unit = n == 1 ? "second" : "seconds"
+            }
+            return "\(n) \(unit)"
+        }.joined(separator: ", ")
     }
 
     private func hasDays(_ now: Date) -> Bool {

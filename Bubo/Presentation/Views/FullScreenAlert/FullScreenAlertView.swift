@@ -106,6 +106,10 @@ struct FullScreenAlertView: View {
                     .font(DS.Typography.headline(skin: skin))
                     .foregroundStyle(DS.Colors.onOverlay)
                     .multilineTextAlignment(.center)
+                    // A pasted-agenda title must not push the action
+                    // row off a small display (§10).
+                    .lineLimit(3)
+                    .truncationMode(.tail)
                     .padding(.horizontal, DS.Alert.titlePadding)
 
                 HStack(spacing: DS.Spacing.xl) {
@@ -114,11 +118,17 @@ struct FullScreenAlertView: View {
                         .foregroundStyle(DS.Colors.onOverlay.opacity(DS.Opacity.nearOpaque))
 
                     if let location = event.location, !location.isEmpty {
+                        // Locations are often full meeting URLs — one
+                        // line, middle-truncated, instead of a wrapped
+                        // paragraph next to the time.
                         Label(location, systemImage: "location.fill")
                             .font(DS.Typography.body(skin: skin))
                             .foregroundStyle(DS.Colors.onOverlay.opacity(DS.Opacity.nearOpaque))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                     }
                 }
+                .padding(.horizontal, DS.Alert.titlePadding)
 
                 // J4: heads-up about the next back-to-back event.
                 // Quiet single-line hint — the user is reading the
@@ -232,12 +242,14 @@ struct FullScreenAlertView: View {
                                         )
                                 }
                                 .buttonStyle(.plain)
+                                .help("Hide this alert and show it again in \(DS.formatMinutes(minutes))")
+                                .accessibilityLabel("Snooze for \(minutes) \(minutes == 1 ? "minute" : "minutes")")
                             }
                         }
                     }
                 }
 
-                Text(event.meetingLink != nil ? "Enter to join \u{00B7} Esc to dismiss" : "Press Enter or Esc to dismiss")
+                Text(event.meetingLink != nil ? "Return to join \u{00B7} Esc to dismiss" : "Return or Esc to dismiss")
                     .font(.footnote)
                     .foregroundStyle(DS.Colors.onOverlay.opacity(DS.Opacity.tertiaryText))
                     .accessibilityHidden(true)
@@ -354,7 +366,7 @@ struct FullScreenAlertView: View {
 
     private func headerText(_ secondsRemaining: Int) -> String {
         if secondsRemaining <= 0 {
-            return "Started!"
+            return "Started"
         }
         return "Starts in"
     }

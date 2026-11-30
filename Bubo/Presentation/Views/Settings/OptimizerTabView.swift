@@ -17,6 +17,10 @@ struct OptimizerTabView: View {
     /// focus block — without overwhelming the picker.
     private let defaultDurationChoices: [Int] = [15, 30, 60, 90]
 
+    /// Resetting learned preferences is irreversible — confirmed first
+    /// (HIG: confirm destructive actions that can't be undone).
+    @State private var confirmingLearningReset = false
+
     var body: some View {
         @Bindable var service = optimizerService
 
@@ -133,15 +137,31 @@ struct OptimizerTabView: View {
 
             Section {
                 LabeledContent("Feedback collected") {
-                    Text("\(optimizerService.optimizer.preferenceLearner.feedbackHistory.count) action(s)")
+                    let feedbackCount = optimizerService.optimizer.preferenceLearner.feedbackHistory.count
+                    Text(feedbackCount == 1 ? "1 action" : "\(feedbackCount) actions")
                         .monospacedDigit()
                 }
 
-                Button("Reset Learned Preferences", role: .destructive) {
-                    optimizerService.optimizer.preferenceLearner.reset()
+                Button("Reset Learned Preferences\u{2026}", role: .destructive) {
+                    confirmingLearningReset = true
+                }
+                .disabled(optimizerService.optimizer.preferenceLearner.feedbackHistory.isEmpty)
+                .confirmationDialog(
+                    "Reset learned preferences?",
+                    isPresented: $confirmingLearningReset,
+                    titleVisibility: .visible
+                ) {
+                    Button("Reset", role: .destructive) {
+                        optimizerService.optimizer.preferenceLearner.reset()
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Bubo forgets what it learned from your accepted and rejected plans. This can\u{2019}t be undone.")
                 }
             } header: {
                 Text("Learning")
+            } footer: {
+                Text("Bubo tunes its suggestions from the plans you keep, move, or undo.")
             }
         }
         .formStyle(.grouped)

@@ -26,7 +26,7 @@ struct AppearanceTabView: View {
                                 SkinPreviewCard(skin: skin, isSelected: isSelected)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Theme: \(skin.displayName)\(skin.author != "Bubo" ? " by \(skin.author)" : "")")
+                            .accessibilityLabel("Skin: \(skin.displayName)\(skin.author != "Bubo" ? " by \(skin.author)" : "")")
                             .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
                     }
@@ -40,11 +40,13 @@ struct AppearanceTabView: View {
             Section {
                 WallpaperSectionView()
             } header: {
-                Text("Background")
+                Text("Wallpaper")
             }
 
             Section {
                 BackgroundPhotoSection(settings: settings)
+            } header: {
+                Text("Background Photo")
             }
         }
         .formStyle(.grouped)

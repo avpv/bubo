@@ -129,10 +129,16 @@ struct ToastOverlay: View {
                                 .font(.footnote)
                                 .fontWeight(skin.resolvedFontWeight)
                                 .foregroundStyle(skin.accentColor)
+                                // The bare footnote word was a ~30×13 pt
+                                // target for the only recovery path —
+                                // pad the hit area, not the look.
+                                .padding(.horizontal, DS.Spacing.xs)
+                                .padding(.vertical, DS.Spacing.xxs)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .fixedSize()
-                        .accessibilityLabel("Undo action")
+                        .accessibilityLabel("Undo")
                     }
                 }
                 // PRINCIPLES §2 — density: the toast carries icon +

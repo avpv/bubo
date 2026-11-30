@@ -47,7 +47,7 @@ struct JoinRibbonView: View {
                     Haptics.tap()
                     onReAlert()
                 } label: {
-                    Text("Re-alert")
+                    Text("Reopen Alert")
                         .font(.footnote.weight(.regular))
                         .foregroundStyle(skin.accentColor)
                         .padding(.horizontal, DS.Spacing.md)
@@ -57,7 +57,7 @@ struct JoinRibbonView: View {
                         )
                 }
                 .buttonStyle(.plain)
-                .help("Bring the full-screen reminder back if Zoom hasn't opened yet")
+                .help("Bring the full-screen reminder back if \(event.meetingServiceName ?? "the meeting") hasn\u{2019}t opened yet")
                 .accessibilityLabel("Re-show full-screen alert")
 
                 Button {
@@ -71,7 +71,8 @@ struct JoinRibbonView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Dismiss ribbon")
+                .help("Dismiss")
+                .accessibilityLabel("Dismiss")
             }
             .padding(.horizontal, DS.Spacing.lg)
             .frame(height: 36)

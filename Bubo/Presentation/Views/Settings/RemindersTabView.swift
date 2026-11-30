@@ -20,7 +20,7 @@ struct RemindersTabView: View {
                 ForEach($settings.intervals) { $interval in
                     HStack {
                         Toggle(isOn: $interval.isEnabled) {
-                            Text("\(interval.displayText) before meeting")
+                            Text("\(interval.displayText) before the event")
                         }
 
                         Spacer()
@@ -46,22 +46,42 @@ struct RemindersTabView: View {
 
                     Spacer()
 
+                    // No default-action binding: Return in a settings
+                    // pane must not silently stack reminders. A duplicate
+                    // lead time would fire two identical alerts, so the
+                    // verb disables instead of adding one.
                     Button("Add Reminder") {
                         settings.intervals.append(ReminderInterval(minutes: viewModel.newIntervalMinutes))
+                        settings.intervals.sort { $0.minutes > $1.minutes }
                     }
-                    .keyboardShortcut(.defaultAction)
+                    .disabled(settings.intervals.contains { $0.minutes == viewModel.newIntervalMinutes })
+                    .help(settings.intervals.contains { $0.minutes == viewModel.newIntervalMinutes }
+                        ? "This reminder already exists"
+                        : "Add a reminder this long before each event")
                 }
             } header: {
                 Text("Reminder Intervals")
+            } footer: {
+                if settings.intervals.isEmpty {
+                    Text("No reminders \u{2014} Bubo won\u{2019}t alert you before events. Add at least one.")
+                        .foregroundStyle(skin.resolvedWarningColor)
+                }
             }
 
             Section {
-                Toggle("Full-screen notification", isOn: $settings.showFullScreenAlert)
+                Toggle("Full-screen alert", isOn: $settings.showFullScreenAlert)
                 Toggle("System notification", isOn: $settings.showSystemNotification)
             } header: {
                 Text("Notification Types")
             } footer: {
-                Text("At least one notification type should be enabled to receive meeting alerts.")
+                // The warning speaks only when it applies (PRINCIPLES §5:
+                // a permanent caution is noise) and names the consequence.
+                if !settings.showFullScreenAlert && !settings.showSystemNotification {
+                    Text("Both types are off \u{2014} reminders won\u{2019}t be shown. Turn on at least one.")
+                        .foregroundStyle(skin.resolvedWarningColor)
+                } else {
+                    Text("How a reminder appears when it fires.")
+                }
             }
         }
         .formStyle(.grouped)

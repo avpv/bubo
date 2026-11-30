@@ -71,7 +71,7 @@ struct AppleRemindersTabView: View {
         @Bindable var settings = settings
         Section {
             Toggle(isOn: $settings.isRemindersSyncEnabled) {
-                Text("Import Reminders into Backlog")
+                Text("Import reminders into the backlog")
                     .fontWeight(.regular)
             }
             .toggleStyle(.switch)
@@ -82,7 +82,7 @@ struct AppleRemindersTabView: View {
                         Label("Access granted", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(skin.resolvedSuccessColor)
                         Spacer()
-                        Text("\(viewModel.availableRemindersLists.count) lists")
+                        Text(viewModel.availableRemindersLists.count == 1 ? "1 list" : "\(viewModel.availableRemindersLists.count) lists")
                             .foregroundStyle(skin.resolvedTextSecondary)
                             .font(.footnote)
                     }
@@ -173,8 +173,8 @@ struct AppleRemindersTabView: View {
             Text("Lists")
         } footer: {
             Text(settings.selectedRemindersListIds.isEmpty
-                ? "Importing from all \(allLists.count) lists"
-                : "Selected: \(settings.selectedRemindersListIds.count) of \(allLists.count)")
+                ? "Importing from every list, including ones you add later."
+                : "Importing from \(settings.selectedRemindersListIds.count) of \(allLists.count) lists. At least one stays selected.")
         }
 
         if !settings.selectedRemindersListIds.isEmpty {
@@ -189,6 +189,10 @@ struct AppleRemindersTabView: View {
                                         settings.selectedRemindersListIds.append(list.id)
                                     }
                                 } else {
+                                    // Empty selection MEANS «all lists» —
+                                    // unchecking the last one would silently
+                                    // re-enable every list (see Calendars).
+                                    guard settings.selectedRemindersListIds.count > 1 else { return }
                                     settings.selectedRemindersListIds.removeAll { $0 == list.id }
                                 }
                                 if settings.selectedRemindersListIds.count == allLists.count {
@@ -267,7 +271,7 @@ struct AppleRemindersTabView: View {
 
                 Spacer()
 
-                Button("Clear") {
+                Button("Import Again") {
                     syncService.clearDismissedReminderIds()
                     syncService.syncNow()
                 }
@@ -276,7 +280,7 @@ struct AppleRemindersTabView: View {
         } header: {
             Text("Dismissed Reminders")
         } footer: {
-            Text("Reminders you deleted from the backlog are skipped on future syncs. Clear this list to import them again.")
+            Text("Reminders you deleted from the backlog are skipped on future syncs.")
         }
     }
 
@@ -289,7 +293,7 @@ struct AppleRemindersTabView: View {
 
         Section {
             Toggle(isOn: $settings.remindersExportEnabled) {
-                Text("Push Bubo tasks to Reminders")
+                Text("Send Bubo tasks to Reminders")
                     .fontWeight(.regular)
             }
             .toggleStyle(.switch)
@@ -312,7 +316,7 @@ struct AppleRemindersTabView: View {
                         .labelsHidden()
                         .fixedSize()
                     }
-                    Text("New Bubo tasks are created in this Reminders list. Edits and schedule changes in Bubo also push back automatically.")
+                    Text("Edits and schedule changes in Bubo update the reminder automatically.")
                         .font(.footnote)
                         .foregroundStyle(skin.resolvedTextSecondary)
                 }
@@ -389,7 +393,12 @@ struct AppleRemindersTabView: View {
                         settings.remindersScheduleAlarmLeadMinutes.append(
                             ReminderInterval(minutes: viewModel.newScheduleAlarmLeadMinutes)
                         )
+                        settings.remindersScheduleAlarmLeadMinutes.sort { $0.minutes > $1.minutes }
                     }
+                    // A duplicate lead time would ring twice at once.
+                    .disabled(settings.remindersScheduleAlarmLeadMinutes.contains {
+                        $0.minutes == viewModel.newScheduleAlarmLeadMinutes
+                    })
                 }
             }
         } header: {

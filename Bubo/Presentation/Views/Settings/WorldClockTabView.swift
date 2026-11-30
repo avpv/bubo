@@ -66,9 +66,8 @@ struct WorldClockTabView: View {
                                         .font(.footnote)
                                         .foregroundStyle(skin.resolvedTextSecondary)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.borderless)
                                 .disabled(index == 0)
-                                .opacity(index == 0 ? 0.3 : 1)
                                 .accessibilityLabel("Move \(city.city) up")
                                 .help("Move up")
 
@@ -82,9 +81,8 @@ struct WorldClockTabView: View {
                                         .font(.footnote)
                                         .foregroundStyle(skin.resolvedTextSecondary)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.borderless)
                                 .disabled(index == selectedCities.count - 1)
-                                .opacity(index == selectedCities.count - 1 ? 0.3 : 1)
                                 .accessibilityLabel("Move \(city.city) down")
                                 .help("Move down")
 
@@ -97,7 +95,7 @@ struct WorldClockTabView: View {
                                     Image(systemName: "minus.circle.fill")
                                         .foregroundStyle(skin.resolvedDestructiveColor)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.borderless)
                                 .accessibilityLabel("Remove \(city.city)")
                                 .help("Remove \(city.city) from world clock")
                             }
@@ -111,10 +109,28 @@ struct WorldClockTabView: View {
                     HStack {
                         Image(systemName: "magnifyingglass")
                             .foregroundStyle(skin.resolvedTextSecondary)
-                        TextField("Search cities or countries\u{2026}", text: $searchText)
+                        TextField("Search cities or countries", text: $searchText)
                             .textFieldStyle(.plain)
+                        if !searchText.isEmpty {
+                            Button {
+                                searchText = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(skin.resolvedTextTertiary)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Clear search")
+                            .help("Clear search")
+                        }
                     }
 
+                    if filteredCities.isEmpty {
+                        Text("No cities match \u{201C}\(searchText)\u{201D}")
+                            .font(.footnote)
+                            .foregroundStyle(skin.resolvedTextSecondary)
+                    }
+
+                    if !filteredCities.isEmpty {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             ForEach(filteredCities) { city in
@@ -149,12 +165,16 @@ struct WorldClockTabView: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel("\(city.city), \(city.country)")
+                                .accessibilityAddTraits(isAdded ? .isSelected : [])
+                                .help(isAdded ? "Remove \(city.city) from world clock" : "Add \(city.city) to world clock")
 
                                 SkinSeparator()
                             }
                         }
                     }
                     .frame(maxHeight: 300)
+                    }
                 } header: {
                     Text("Add Cities")
                 }

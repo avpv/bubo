@@ -55,7 +55,7 @@ struct CalendarsTabView: View {
         @Bindable var settings = settings
         Section {
             Toggle(isOn: $settings.isCalendarSyncEnabled) {
-                Text("Sync Apple Calendar Events")
+                Text("Sync Apple Calendar events")
                     .fontWeight(.regular)
             }
             .toggleStyle(.switch)
@@ -66,7 +66,7 @@ struct CalendarsTabView: View {
                         Label("Access granted", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(skin.resolvedSuccessColor)
                         Spacer()
-                        Text("\(viewModel.availableAppleCalendars.count) calendars")
+                        Text(viewModel.availableAppleCalendars.count == 1 ? "1 calendar" : "\(viewModel.availableAppleCalendars.count) calendars")
                             .foregroundStyle(skin.resolvedTextSecondary)
                             .font(.footnote)
                     }
@@ -132,8 +132,8 @@ struct CalendarsTabView: View {
             Text("Calendars")
         } footer: {
             Text(settings.selectedCalendarIds.isEmpty
-                ? "Showing all \(allCalendars.count) calendars"
-                : "Selected: \(settings.selectedCalendarIds.count) of \(allCalendars.count)")
+                ? "Showing events from every calendar, including ones you add later."
+                : "Showing \(settings.selectedCalendarIds.count) of \(allCalendars.count) calendars. At least one stays selected.")
         }
 
         if !settings.selectedCalendarIds.isEmpty {
@@ -148,6 +148,12 @@ struct CalendarsTabView: View {
                                         settings.selectedCalendarIds.append(cal.id)
                                     }
                                 } else {
+                                    // An empty selection MEANS «all calendars»
+                                    // — unchecking the last one would silently
+                                    // re-enable every calendar. Keep the last
+                                    // one checked; «All calendars» is the
+                                    // explicit way back.
+                                    guard settings.selectedCalendarIds.count > 1 else { return }
                                     settings.selectedCalendarIds.removeAll { $0 == cal.id }
                                 }
                                 if settings.selectedCalendarIds.count == allCalendars.count {

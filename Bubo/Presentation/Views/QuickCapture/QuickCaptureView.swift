@@ -44,7 +44,16 @@ struct QuickCaptureView: View {
                     .foregroundStyle(skin.accentColor)
                     .symbolRenderingMode(.hierarchical)
 
-                TextField("Add to backlog\u{2026}", text: $text)
+                // Same prompt as the in-popover Quick Add: the example
+                // teaches the trailing-duration syntax both surfaces
+                // parse, instead of two different invitations («Add to
+                // backlog…» here, an example there) for one feature.
+                TextField(
+                    "New task",
+                    text: $text,
+                    prompt: Text("New task \u{2014} try \u{201C}Write report 30m\u{201D}")
+                        .foregroundStyle(skin.resolvedTextTertiary)
+                )
                     .textFieldStyle(.plain)
                     .font(.system(.title3, design: skin.resolvedFontDesign, weight: .regular))
                     .foregroundStyle(skin.resolvedTextPrimary)
@@ -79,7 +88,7 @@ struct QuickCaptureView: View {
                         Text("\u{21E7}\u{21A9} Details")
                     }
                     Text("\u{00B7}")
-                    Text("Esc to cancel")
+                    Text("Esc Cancel")
                 } else {
                     HStack(spacing: DS.Spacing.xs) {
                         Image(systemName: "circle")
@@ -90,8 +99,20 @@ struct QuickCaptureView: View {
                     .accessibilityLabel("Will create \(interpretationLabel)")
                 }
                 Spacer(minLength: DS.Spacing.sm)
-                Text("Bubo \u{00B7} Quick capture")
+                // While typing, the trailing slot carries the commit
+                // keys — the moment they matter. The resting hints on
+                // the leading side vanish with the first keystroke, so
+                // without this the ⇧↩ escape was invisible exactly
+                // when the user had something to send to the form.
+                if text.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Text("Bubo \u{00B7} Quick Capture")
+                } else if onSubmitWithDetails != nil {
+                    Text("\u{21A9} Add \u{00B7} \u{21E7}\u{21A9} Details")
+                } else {
+                    Text("\u{21A9} Add")
+                }
             }
+            .lineLimit(1)
             .font(DS.Typography.machineHint)
             .foregroundStyle(skin.resolvedTextTertiary)
         }

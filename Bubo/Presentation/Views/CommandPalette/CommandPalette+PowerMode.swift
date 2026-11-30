@@ -47,6 +47,9 @@ extension CommandPalette {
 
             // Suggested
             if !suggested.isEmpty {
+                // The unfilled chips had no rubric — nothing said they
+                // were additions on offer rather than inactive rules.
+                SectionLabel(text: "Add a rule")
                 FlowLayout(spacing: DS.Spacing.xs) {
                     ForEach(Array(suggested.prefix(6).enumerated()), id: \.offset) { _, intent in
                         chip(intent.label, active: false) {
@@ -113,7 +116,7 @@ extension CommandPalette {
     func parameterSlider(_ intent: ScheduleIntent, at idx: Int, in request: OptimizationRequest) -> some View {
         switch intent {
         case .focusBlock(let m, _):
-            stepper("Focus", value: m, range: 30...240, step: 15, unit: "min") { v in
+            stepper("Focus", value: m, range: 30...240, step: 15, unit: "\u{00A0}min") { v in
                 var r = request; r.intents[idx] = .focusBlock(minutes: v); updateComposed(r)
             }
         case .noEventsBefore(let h):
@@ -142,7 +145,11 @@ extension CommandPalette {
 
             Button { onChange(max(range.lowerBound, value - step)) } label: {
                 Image(systemName: "minus").font(.footnote.weight(.bold)).frame(width: 18, height: 18)
-            }.buttonStyle(.plain)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(value <= range.lowerBound)
+            .accessibilityLabel("Decrease \(label)")
 
             Text("\(value)\(unit)")
                 .font(.footnote.monospacedDigit().weight(.regular))
@@ -150,7 +157,11 @@ extension CommandPalette {
 
             Button { onChange(min(range.upperBound, value + step)) } label: {
                 Image(systemName: "plus").font(.footnote.weight(.bold)).frame(width: 18, height: 18)
-            }.buttonStyle(.plain)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(value >= range.upperBound)
+            .accessibilityLabel("Increase \(label)")
 
             Spacer()
         }
@@ -175,8 +186,7 @@ extension CommandPalette {
             let genes = await optimizerService.executeDryRun(w, reminderService: reminderService)
             guard !Task.isCancelled else { return }
             if let genes, !genes.isEmpty {
-                let fmt = DateFormatter()
-                fmt.setLocalizedDateFormatFromTemplate("H:mm")
+                let fmt = DS.timeFormatter
                 composerPreview = genes.prefix(2).map {
                     "\($0.title) \(fmt.string(from: $0.startTime))–\(fmt.string(from: $0.endTime))"
                 }.joined(separator: " · ")
@@ -203,6 +213,14 @@ extension CommandPalette {
             )
         }
         .buttonStyle(.plain)
+        // The link-glyph chip ignores clicks — say why instead of
+        // leaving a dead control unexplained.
+        .help(dimmed
+              ? "Added automatically \u{2014} another rule requires it"
+              : (active ? "Remove this rule" : "Add this rule"))
+        .accessibilityLabel(dimmed
+              ? "\(label), added automatically"
+              : (active ? "\(label), active" : "Add \(label)"))
     }
 
 }

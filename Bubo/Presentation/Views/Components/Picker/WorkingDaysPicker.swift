@@ -60,6 +60,7 @@ struct WorkingDaysPicker: View {
         }
         .accessibilityLabel(label)
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
+        .help(isOn && selection.count == 1 ? "At least one working day must stay selected" : "")
     }
 
     private func toggle(_ weekday: Int) {

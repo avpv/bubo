@@ -45,6 +45,9 @@ struct PeakEnergyHoursPicker: View {
         }
         .accessibilityLabel("\(hour):00")
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
+        // The lone selected chip ignores clicks by design — say why
+        // instead of reading as a dead control.
+        .help(isOn && selection.count == 1 ? "At least one hour must stay selected" : "")
     }
 
     private func toggle(_ hour: Int) {

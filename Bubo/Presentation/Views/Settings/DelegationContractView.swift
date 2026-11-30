@@ -103,7 +103,7 @@ struct DelegationContractView: View {
             Image(systemName: "info.circle")
                 .font(.footnote)
                 .foregroundStyle(skin.resolvedTextTertiary)
-            Text("Every change Bubo makes is reversible. Every action is logged. You can adjust this contract any time below — for example, tighten the working hours window or turn off auto-defer.")
+            Text("Every change Bubo makes is reversible. Every action is logged. You can adjust this contract any time below — for example, tighten the working hours or change the working days.")
                 .font(.footnote)
                 .foregroundStyle(skin.resolvedTextTertiary)
                 .fixedSize(horizontal: false, vertical: true)
