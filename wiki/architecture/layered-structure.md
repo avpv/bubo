@@ -137,7 +137,7 @@ Self-contained GA + learning stack. Subfolders: `Anchors/`, `Constraints/`, `Fit
 
 Note: `Intents/` is no longer a subfolder here — it moved to `Bubo/Application/Intents/` on 2026-05-12 along with `IntentLearner` (and the then-whole `PreferenceLearner`). In PR #516, the `PreferenceLearner` core class moved back into `Sources/Optimizer/Learning/`; only its CloudSync bridge extension (`setupCloudSync()`, `pushToCloudSync()`) remains in `Bubo/Application/Learning/PreferenceLearner.swift`. `BuboOptimizer` still has zero service or persistence deps — the core class imports only Foundation and `BuboDomain`.
 
-`Orchestrator/` (renamed 2026-05-12 from `Core/` to disambiguate from `GeneticAlgorithm/` which was also called "core") holds `BuboOptimizer` and its extension files: `+Learning`, `+Diagnostics`, `+SpecializedPlanning`, `+Feedback`, `+Aliases`, `+Reoptimization`. The split was driven by code size (the original `BuboOptimizer.swift` was 1974 L) and by isolating the diagnostic-logging subsystem from the GA core. `GeneticAlgorithm/` (renamed 2026-05-12 from `GACore/`) is the GA engine itself.
+`Orchestrator/` (renamed 2026-05-12 from `Core/` to disambiguate from `GeneticAlgorithm/` which was also called "core") holds `BuboOptimizer` and its extension files: `+Learning`, `+Diagnostics`, `+Feedback`, `+Aliases`, `+Reoptimization`. The split was driven by code size (the original `BuboOptimizer.swift` was 1974 L) and by isolating the diagnostic-logging subsystem from the GA core. `GeneticAlgorithm/` (renamed 2026-05-12 from `GACore/`) is the GA engine itself.
 
 ## Known layer violations
 
